@@ -87,7 +87,7 @@ class DocAgentElement extends HTMLElement {
     this.renderPanel();
     this.announce("Analyse en cours…");
     try {
-      const res = await fetch(`${this.endpoint}/api/analyze`, {
+      const res = await fetch(`${this.endpoint}/api/ia/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, agents }),
@@ -171,7 +171,7 @@ class DocAgentElement extends HTMLElement {
       });
     });
     panel.querySelectorAll("[data-export]").forEach((b) =>
-      b.addEventListener("click", () => window.open(`${this.endpoint}/api/reports/${this.report.id}/export?format=${b.dataset.export}`, "_blank"))
+      b.addEventListener("click", () => window.open(`${this.endpoint}/api/ia/reports/${this.report.id}/export?format=${b.dataset.export}`, "_blank"))
     );
     panel.querySelector("[data-apply]")?.addEventListener("click", () => this.applyCorrection());
   }

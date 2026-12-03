@@ -37,7 +37,7 @@ const post = (path, body, { ip, headers = {}, signal } = {}) =>
 /** Lance une analyse en flux et la garde ouverte : renvoie de quoi l'interrompre. */
 async function analyseOuverte(ip) {
   const ctrl = new AbortController();
-  const res = await post("/api/analyze", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip, signal: ctrl.signal });
+  const res = await post("/api/ia/analyze", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip, signal: ctrl.signal });
   return { res, stop: () => ctrl.abort() };
 }
 
@@ -51,19 +51,19 @@ test("parseRate lit « 10/15m », « 2/1m », « 5/s » et retombe sur la valeur
 
 test("débit : au-delà de la limite par IP → 429 avec Retry-After, les autres IP passent", async () => {
   fake.mode = "ok";
-  for (let i = 0; i < 2; i++) assert.equal((await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" })).status, 200);
-  const r = await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" });
+  for (let i = 0; i < 2; i++) assert.equal((await post("/api/ia/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" })).status, 200);
+  const r = await post("/api/ia/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" });
   assert.equal(r.status, 429);
   assert.ok(Number(r.headers.get("retry-after")) > 0);
   assert.match((await r.json()).error, /Trop de demandes/);
-  assert.equal((await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.2" })).status, 200);
+  assert.equal((await post("/api/ia/surf/session", { text: "surf hier" }, { ip: "203.0.113.2" })).status, 200);
   fake.mode = "trickle";
 });
 
 test("une seule analyse à la fois par IP ; la place se libère quand le client part", async () => {
   const a = await analyseOuverte("198.51.100.1");
   assert.equal(a.res.status, 200);
-  const b = await post("/api/analyze", { text: "autre" }, { ip: "198.51.100.1" });
+  const b = await post("/api/ia/analyze", { text: "autre" }, { ip: "198.51.100.1" });
   assert.equal(b.status, 429);
   assert.match((await b.json()).error, /déjà en cours/);
   a.stop();
@@ -77,7 +77,7 @@ test("une seule analyse à la fois par IP ; la place se libère quand le client 
 test("plafond global : au-delà de DOCAGENT_MAX_ANALYSES → 503, puis ça repart", async () => {
   const a = await analyseOuverte("192.0.2.1");
   const b = await analyseOuverte("192.0.2.2");
-  const c = await post("/api/analyze", { text: "x" }, { ip: "192.0.2.3" });
+  const c = await post("/api/ia/analyze", { text: "x" }, { ip: "192.0.2.3" });
   assert.equal(c.status, 503);
   assert.match((await c.json()).error, /occupés/);
   a.stop(); b.stop();
@@ -88,15 +88,15 @@ test("plafond global : au-delà de DOCAGENT_MAX_ANALYSES → 503, puis ça repar
   await pause(100);
 });
 
-test("en public, /api/status ne montre ni URL ni IP des machines", async () => {
-  const body = await (await fetch(`${base}/api/status`)).text();
+test("en public, /api/ia/status ne montre ni URL ni IP des machines", async () => {
+  const body = await (await fetch(`${base}/api/ia/status`)).text();
   assert.ok(body.includes('"pc"'), "le nom de la machine reste visible");
   assert.doesNotMatch(body, /https?:\/\/|127\.0\.0\.1/);
 });
 
 test("le rapport d'analyse ne contient pas d'adresse interne", async () => {
   fake.mode = "ok";
-  const r = await post("/api/analyze?format=json", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip: "192.0.2.50" });
+  const r = await post("/api/ia/analyze?format=json", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip: "192.0.2.50" });
   const body = await r.text();
   fake.mode = "trickle";
   assert.equal(r.status, 200);
@@ -104,17 +104,17 @@ test("le rapport d'analyse ne contient pas d'adresse interne", async () => {
   assert.doesNotMatch(body, /127\.0\.0\.1|"hosts"/);
 });
 
-test("/api/ai/reset : 403 sans jeton, 200 avec le bon jeton", async () => {
-  assert.equal((await post("/api/ai/reset", {})).status, 403);
-  assert.equal((await post("/api/ai/reset", {}, { headers: { "X-DocAgent-Admin": "mauvais-jeton" } })).status, 403);
-  assert.equal((await post("/api/ai/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } })).status, 200);
+test("/api/ia/reset : 403 sans jeton, 200 avec le bon jeton", async () => {
+  assert.equal((await post("/api/ia/reset", {})).status, 403);
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "mauvais-jeton" } })).status, 403);
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } })).status, 200);
 });
 
 test("corps trop gros → 413 et JSON invalide → 400, en JSON propre", async () => {
-  const gros = await post("/api/surf/session", { text: "x".repeat(300_000) }, { ip: "192.0.2.60" });
+  const gros = await post("/api/ia/surf/session", { text: "x".repeat(300_000) }, { ip: "192.0.2.60" });
   assert.equal(gros.status, 413);
   assert.match((await gros.json()).error, /volumineux/);
-  const casse = await post("/api/surf/session", "{pas du json", { ip: "192.0.2.61" });
+  const casse = await post("/api/ia/surf/session", "{pas du json", { ip: "192.0.2.61" });
   assert.equal(casse.status, 400);
   assert.deepEqual(Object.keys(await casse.json()), ["error"]);
 });

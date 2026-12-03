@@ -46,7 +46,7 @@
     <pre>&lt;script type="module" src="http://localhost:3000/docagent-widget.js"&gt;&lt;/script&gt;
 &lt;doc-agent target="#mon-champ"&gt;&lt;/doc-agent&gt;</pre>
     <p>Ou depuis un terminal :</p>
-    <pre>curl -s -H "Content-Type: text/plain" --data-binary @mon-doc.txt "http://localhost:3000/api/analyze?format=md"</pre>
+    <pre>curl -s -H "Content-Type: text/plain" --data-binary @mon-doc.txt "http://localhost:3000/api/ia/analyze?format=md"</pre>
   </section>
 </main>
 <script type="module" src="./docagent-widget.js"></script>
@@ -79,7 +79,7 @@ Partagez avant que cet article soit supprimé !`,
   const ta = document.getElementById("doc");
   ta.value = SAMPLES.cr;
   document.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => { ta.value = SAMPLES[b.dataset.sample]; ta.focus(); }));
-  fetch("/api/status").then((r) => r.json()).then((s) => {
+  fetch("/api/ia/status").then((r) => r.json()).then((s) => {
     const lines = s.installedModels.map((e) => {
       const agents = Object.entries(s.ai.routes).filter(([, n]) => n === e.name).map(([a]) => a).join(", ");
       const role = `${e.name} (${agents || "secours"})`;

@@ -1,0 +1,9 @@
+node_modules
+.env
+.env.*
+!.env.serveur.example
+bench/results
+data
+.git
+*.log
+.impeccable

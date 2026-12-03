@@ -4,7 +4,42 @@
 import { timingSafeEqual } from "node:crypto";
 
 const env = process.env;
-export const isPublic = () => env.DOCAGENT_PUBLIC === "1";
+/**
+ * Mode public : jeton admin exigé, adresses internes masquées, /api/ia/reset fermé.
+ * Forcé dès que NODE_ENV=production (réglé par le Containerfile) : un oubli dans le .env ne peut rien ouvrir.
+ */
+export const isPublic = () => env.DOCAGENT_PUBLIC === "1" || env.NODE_ENV === "production";
+
+/**
+ * Comparaison de jetons, unique pour l'admin, le MCP et le jeton interne de Next.
+ * Un jeton attendu vide ne valide JAMAIS rien (secret manquant, en-tête effacé par NPM…).
+ */
+export function jetonValide(attendu, recu) {
+  if (!attendu || !recu) return false;
+  const a = Buffer.from(String(attendu)), b = Buffer.from(String(recu));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Requête de lecture signée par le rendu serveur de Next (en-tête X-Surf-Interne). Jamais une écriture. */
+export const appelInterne = (req) => req.method === "GET" && jetonValide(env.DOCAGENT_INTERNAL_TOKEN, req.get("x-surf-interne"));
+
+/** DOCAGENT_TRUST_PROXY converti pour Express : « 1 » est un nombre de sauts, pas une adresse. */
+export function trustProxy(raw = env.DOCAGENT_TRUST_PROXY ?? "loopback") {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return raw;
+}
+
+/**
+ * CORS : en production, tout passe par la même origine (NPM) → aucun en-tête CORS.
+ * En développement, Next tourne sur localhost:3000 et DocAgent à côté : on n'ouvre qu'à lui.
+ */
+export function corsOrigin(origin) {
+  if (isPublic() || !origin) return null;
+  const ok = (env.DOCAGENT_CORS_ORIGINS || "http://localhost:3000").split(",").map((o) => o.trim());
+  return ok.includes(origin) ? origin : null;
+}
 
 /** « 10/15m » → { max: 10, windowMs: 900000 }. Unités : s, m, h. */
 export function parseRate(spec, fallback) {
@@ -67,6 +102,7 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
   const limiter = createRateLimiter(rate);
   const slots = createConcurrency({ perIp, global });
   const mw = (req, res, next) => {
+    if (appelInterne(req)) return next(); // lectures du rendu serveur de Next : exemptées
     const key = req.ip || "inconnu";
     const r = limiter.hit(key);
     res.set("RateLimit-Policy", `${rate.max};w=${Math.round(rate.windowMs / 1000)}`);
@@ -107,21 +143,24 @@ export function limitsFromEnv() {
       perIp: int(env.DOCAGENT_MAX_PER_IP_SURF, 2),
       global: int(env.DOCAGENT_MAX_SURF, 8),
     },
+    fiches: {
+      name: "enregistrement de fiches",
+      rate: parseRate(env.DOCAGENT_RATE_FICHES, "20/15m"),
+      perIp: 3,
+      global: 50,
+    },
     light: { name: "requêtes", rate: parseRate(env.DOCAGENT_RATE_LIGHT, "120/1m"), perIp: 20, global: 500 },
   };
 }
 
 /**
- * Routes d'administration (/api/ai/reset) : en public, seulement avec le jeton DOCAGENT_ADMIN_TOKEN
- * (en-tête « X-DocAgent-Admin »). En local (DOCAGENT_PUBLIC absent), ouvertes comme avant.
+ * Routes d'administration (/api/ia/reset, export CSV) : en public, seulement avec le jeton DOCAGENT_ADMIN_TOKEN
+ * (en-tête « X-DocAgent-Admin »). En local (ni DOCAGENT_PUBLIC ni NODE_ENV=production), ouvertes.
  * On ne se fie pas à l'IP : un proxy mal réglé ferait passer tout le monde pour 127.0.0.1.
  */
 export function requireAdmin(req, res, next) {
   if (!isPublic()) return next();
-  const expected = env.DOCAGENT_ADMIN_TOKEN;
-  const given = req.get("x-docagent-admin") ?? "";
-  const ok = !!expected && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-  return ok ? next() : res.status(403).json({ error: "Réservé à l'équipe." });
+  return jetonValide(env.DOCAGENT_ADMIN_TOKEN, req.get("x-docagent-admin")) ? next() : res.status(403).json({ error: "Réservé à l'équipe." });
 }
 
 // ───────────── Masquage des adresses internes (IP Tailscale, URL des machines) ─────────────

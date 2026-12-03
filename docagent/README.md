@@ -75,7 +75,7 @@ Le widget émet `docagent:done` (détail = rapport complet) et peut réécrire l
 Depuis un terminal :
 
 ```bash
-curl -s -H "Content-Type: text/plain" --data-binary @doc.txt "http://localhost:3000/api/analyze?format=md"
+curl -s -H "Content-Type: text/plain" --data-binary @doc.txt "http://localhost:3000/api/ia/analyze?format=md"
 ```
 
 ## Brancher le MCP dans un client compatible (Claude Desktop, Cursor…)
@@ -101,7 +101,7 @@ curl -s -H "Content-Type: text/plain" --data-binary @doc.txt "http://localhost:3
 | `DOCAGENT_OFFLINE` | — | `1` = jamais d'appel au modèle |
 | `PORT` | `3000` | Port HTTP |
 
-Après avoir lancé Ollama ou installé le modèle pendant que le serveur tourne : `curl -X POST localhost:3000/api/ai/reset`.
+Après avoir lancé Ollama ou installé le modèle pendant que le serveur tourne : `curl -X POST localhost:3000/api/ia/reset`.
 
 ## Utiliser le PC Windows (RTX 5080) comme serveur principal
 
@@ -168,45 +168,56 @@ Tout est couvert par `test/chaos.test.js` (faux serveurs Ollama et llama.cpp qu'
 | Client qui ferme la page | Les appels en cours sont coupés (GPU libéré), rien n'est relancé |
 | Erreur imprévue dans le serveur | Journalisée, le serveur ne s'arrête pas |
 
-`GET /api/status` donne l'état en direct de chaque machine (joignable, latence, appels en cours, file, derniers événements).
+`GET /api/ia/status` donne l'état en direct de chaque machine (joignable, latence, appels en cours, file, derniers événements).
 
-## Déploiement sur le serveur (site public)
+## API
 
-Le site tourne sur `server.cerberus-agama.ts.net` (100.83.218.10). **Tous les modèles sont sur terminator**, la seule machine allumée en continu : le site ne dépend ni du PC ni du Mac, qui peuvent être éteints. terminator n'est joignable que par Tailscale (ACL : seul le serveur et nos appareils).
+Deux préfixes : **`/api/fiches`** pour les données (SQLite, jamais de modèle d'IA, réponse immédiate même si terminator est éteint) et **`/api/ia`** pour tout ce qui passe par un modèle.
 
-| Endpoint | Adresse | Port | Modèle | Rôle |
-|---|---|---|---|---|
-| `terminator` | 100.94.212.119 | 30000 | gpt-oss-20b | tous les agents (3 requêtes simultanées, 1 emplacement laissé à ARGOS) |
-| `terminator-120b` | 100.94.212.119 | 30012 | gpt-oss-120b | relecture / vérification croisée (1 requête à la fois) |
+**`/api/fiches`** ([src/fiches.js](src/fiches.js), [src/db.js](src/db.js))
 
-Mesuré le 3 décembre : analyse complète en **48 s** (comme avec 3 machines), fiche Surfrider en **2 à 4 s**. Le 20b est partagé avec les autres services de terminator (ARGOS, Open WebUI) : ne pas l'arrêter.
+| Méthode | Chemin | Rôle | Accès |
+|---|---|---|---|
+| GET | `/api/fiches/spots?lat=&lon=` | spots, triés par distance si une position est donnée | public |
+| GET | `/api/fiches/spots/:id` | un spot, ses conditions en cache, ses dernières sessions | public |
+| GET | `/api/fiches/sessions?spot=&limit=` | dernières sessions | public |
+| GET | `/api/fiches/sessions?appareil=<id>` | « mes sessions » | en-tête `X-Appareil` = l'id demandé |
+| GET | `/api/fiches/sessions/:id` | une fiche | public |
+| POST | `/api/fiches/sessions` | créer une fiche (zod strict), idempotente par `client_uuid` | public, `DOCAGENT_RATE_FICHES` |
+| POST | `/api/fiches/sessions/:id/symptomes` | symptômes, `consentement: true` obligatoire | `X-Appareil` du créateur |
+| GET | `/api/fiches/stats` | agrégats du tableau de bord | public |
+| GET | `/api/fiches/export.csv` | export Surfrider, symptômes inclus (`?inclure=non_verifiees` pour tout) | jeton admin |
 
-Pour la démo, le PC et le Mac peuvent être rajoutés en renfort dans `OLLAMA_URL` : ils seront utilisés s'ils répondent et ignorés sinon.
+`appareil_id` et `client_uuid` ne sortent d'aucune réponse : un seul sérialiseur public (`ficheItemPublic`), partagé par le web, curl et le MCP.
 
-**Déployer** (depuis le Mac, à la racine du projet) :
+**`/api/ia`** : `POST /analyze` (flux SSE ou `?format=md`), `POST /surf/session` (récit → brouillon de fiche + relances, n'enregistre rien), `GET /reports/:id/export`, `GET /status`, `GET /knowledge?q=`, `POST /reset` (jeton admin).
 
-```bash
-deploy/deploy.sh utilisateur@100.83.218.10 --install   # la première fois (installe le service systemd, demande sudo)
-deploy/deploy.sh utilisateur@100.83.218.10             # ensuite
-```
+**Écrans curl** ([src/terminal.js](src/terminal.js)) : un client `curl/…` ou `Wget/…` reçoit du texte sur 80 colonnes, hors de `/api` et `/mcp` (qui restent en JSON pour tout le monde). Phase 1 : accueil et aide.
 
-Le script lance les tests, copie le projet (`rsync`, sans `node_modules` ni `.env`), installe les dépendances, crée le `.env` du serveur depuis `.env.serveur.example` au premier passage (avec un jeton d'administration généré), redémarre le service puis lance `npm run doctor`. Le `.env` du serveur n'est jamais écrasé.
+**Hors ligne** : les heuristiques de la fiche sont dans [src/surf-heuristiques.js](src/surf-heuristiques.js), module pur (aucun import) que la PWA importe pour remplir une fiche sans réseau (`ficheHorsLigne`).
 
-**Exposer le site** : DocAgent écoute sur `127.0.0.1:3000`, un proxy le publie en HTTPS — [deploy/Caddyfile.example](deploy/Caddyfile.example) ou [deploy/nginx.conf.example](deploy/nginx.conf.example). Les deux laissent passer le flux SSE sans tampon.
+## Déploiement (container de la stack surf)
 
-**Protection en mode public** (`DOCAGENT_PUBLIC=1`, [src/guard.js](src/guard.js)) — chaque analyse fait travailler nos GPU :
+DocAgent tourne dans le container `docagent` de la stack surf sur nirox-server, construit avec le [Containerfile](Containerfile). La référence est le **plan technique** de l'équipe ; l'essentiel :
+
+- **Modèles** : tout sur terminator, joint par Tailscale (gpt-oss-20b port 30000, gpt-oss-120b port 30012). Le PC et le Mac ne servent pas au site.
+- **Configuration** : recopier [.env.serveur.example](.env.serveur.example) dans le `.env` de la stack.
+- **Secrets podman** : `surf_admin_token`, `surf_mcp_token`, `surf_internal_token`, lus par [deploy/entrypoint.sh](deploy/entrypoint.sh). En production, il refuse de démarrer s'il en manque un.
+- **Données** : volume `./data:/data:Z,U`, base `/data/fiches.db`. Les 22 spots viennent de [seed/spots.json](seed/spots.json), inclus dans l'image.
+- **Validation** : `podman exec docagent npm run doctor` doit afficher `terminator` et `terminator-120b` en vert.
+
+**Protections en mode public** (forcé par `NODE_ENV=production`) — chaque analyse fait travailler nos GPU :
 
 | Protection | Défaut | Réglage |
 |---|---|---|
-| Analyses par IP | 10 par 15 min | `DOCAGENT_RATE_ANALYZE` |
-| Analyses simultanées par IP | 1 | `DOCAGENT_MAX_PER_IP` |
-| Analyses simultanées au total | 4 (au-delà : 503, réessayer) | `DOCAGENT_MAX_ANALYSES` |
-| Fiches de session par IP | 30 par 15 min, 2 simultanées, 8 au total | `DOCAGENT_RATE_SURF`, `DOCAGENT_MAX_SURF` |
-| Toutes les routes `/api` | 120 par minute et par IP | `DOCAGENT_RATE_LIGHT` |
-| Taille des envois | 256 ko (60 000 caractères par document, 5 000 par récit) | — |
-| `/api/ai/reset` | jeton `X-DocAgent-Admin` | `DOCAGENT_ADMIN_TOKEN` |
-| Adresses internes | URL et IP des machines masquées dans l'état, les rapports et le flux | — |
+| Toutes les routes `/api` et les écrans curl | 120 par minute et par IP | `DOCAGENT_RATE_LIGHT` |
+| Écriture de fiches (toutes les voies, jamais exemptée) | 20 par 15 min et par IP | `DOCAGENT_RATE_FICHES` |
+| Remplissage par IA | 30 par 15 min | `DOCAGENT_RATE_SURF` |
+| Analyses DocAgent | 10 par 15 min, 1 à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
+| Lectures du rendu serveur de Next | exemptées des limites (GET seulement) | en-tête `X-Surf-Interne` = `surf_internal_token` |
+| Export CSV, `/api/ia/reset` | jeton `X-DocAgent-Admin` | `surf_admin_token` |
+| Jetons | un jeton attendu vide ne valide jamais rien | — |
+| CORS | aucun en production, `localhost:3000` en développement | `DOCAGENT_CORS_ORIGINS` |
+| Adresses internes | URL et IP des machines masquées | — |
 
-La place d'une analyse est rendue dès que le visiteur ferme la page : l'appel au modèle est interrompu aussi.
-
-Journal du service : `journalctl -u docagent -f`.
+**Jour de la démo** : si le jury et la salle sortent par la même IP (wifi de l'événement), relever les limites sans redéployer — `DOCAGENT_RATE_LIGHT=300/1m` et `DOCAGENT_RATE_FICHES=60/15m` dans le `.env`, puis `podman-compose up -d --force-recreate docagent`.
