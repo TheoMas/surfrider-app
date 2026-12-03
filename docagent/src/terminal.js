@@ -3,92 +3,182 @@
 // distinction de son côté (utile en local, sans NPM) mais seulement HORS de /api et /mcp : le healthcheck
 // (wget /api/fiches/spots) et un jury qui teste l'API avec curl reçoivent bien du JSON.
 //
-// Phase 1 : l'accueil (éliminatoire) et l'aide. Les écrans /spots, /sessions, /stats… viennent ensuite
-// (piste terminal), en lisant les mêmes fonctions que /api/fiches.
+// Les écrans lisent les mêmes fonctions que /api/fiches (db.js, sérialiseur public unique : appareil_id
+// et client_uuid ne sortent jamais) et les conditions en cache, jamais Open-Meteo directement.
+// Le rendu (texte, cadres, couleurs) est dans ecrans.js.
 import express from "express";
+import { z } from "zod";
+import { ACTIVITES } from "./surf-heuristiques.js";
+import { SessionInput, erreurs } from "./fiches.js";
+import { isPublic } from "./guard.js";
+import * as E from "./ecrans.js";
 
-export const LARGEUR = 80;
-const ESC = "\x1b[";
-const couleurs = { gras: "1", dim: "2", bleu: "34", cyan: "36", vert: "32", jaune: "33", reset: "0" };
+export { LARGEUR, sansAnsi } from "./ecrans.js";
 
 /** Le client est-il un terminal ? (User-Agent curl ou wget) */
 export const estTerminal = (req) => /^(curl|wget)\//i.test(req.get("user-agent") || "");
 
 /** Chemins qui ne sont jamais des écrans texte : l'API reste en JSON pour tout le monde. */
-const horsTerminal = (p) => /^\/(api|mcp)(\/|$)/.test(p);
+export const horsTerminal = (p) => /^\/(api|mcp)(\/|$)/.test(p);
 
-/** Retire les codes ANSI (pour mesurer la largeur réelle d'une ligne). */
-export const sansAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
+// Nom affiché (plan technique) : réglable sans toucher au code.
+const NOM = () => process.env.DOCAGENT_APP_NOM || "Surfrider App";
 
-export function ecran(req) {
-  const plain = "plain" in req.query;
-  const c = (nom, t) => (plain ? t : `${ESC}${couleurs[nom]}m${t}${ESC}0m`);
-  return { c, plain };
+/**
+ * Adresse du site dans les exemples et le lien web d'une fiche. En public, celle du site (curl et le web
+ * partagent le domaine, NPM aiguille sur le User-Agent) : jamais l'en-tête Host, que n'importe qui choisit.
+ * En local, l'adresse de la requête (localhost:3000…).
+ */
+export function site(req) {
+  if (isPublic()) return (process.env.DOCAGENT_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
+  const host = /^[A-Za-z0-9.-]+(:\d+)?$/.test(req.get("host") || "") ? req.get("host") : "localhost";
+  return `${req.protocol}://${host}`;
 }
 
-// Nom de l'appli : encore à trancher par l'équipe, réglable sans toucher au code.
-const NOM = () => process.env.DOCAGENT_APP_NOM || "Fiches de session Surfrider";
+const ctx = (req) => E.contexte({ plain: "plain" in req.query, site: site(req) });
 
-function accueil(req) {
-  const { c } = ecran(req);
-  const hote = `${req.protocol}://${req.get("host")}`;
-  const cmd = (chemin, desc) => `  ${c("cyan", chemin.padEnd(14))}${desc}`;
-  const vague = c("bleu", "  ~~~^~~~~^~~~~~^~~~~~~^~~~~~^~~~~~~~~~^~~~~~~~^~~~~~~^~~~~^~~~~~~^~~~~~~^~~~");
-  return [
-    "",
-    vague,
-    `  ${c("gras", NOM())}`,
-    "",
-    "  Les surfeurs racontent leur session, l'appli en fait une fiche pour Surfrider.",
-    "  Temps passé dans l'eau, fréquentation, pollution observée : toute l'année,",
-    "  pas seulement l'été, pour suivre la qualité de l'eau des spots.",
-    vague,
-    "",
-    `  ${c("gras", "Commandes")} (à ajouter après l'adresse du site)`,
-    cmd("/spots", "les spots et la houle (bientôt)"),
-    cmd("/sessions", "les dernières sessions (bientôt)"),
-    cmd("/stats", "heures dans l'eau, pollution (bientôt)"),
-    cmd("/aide", "toutes les commandes"),
-    "",
-    `  ${c("gras", "Exemple")}`,
-    `  ${c("cyan", `curl ${hote}/aide`)}`,
-    "",
-    `  ${c("gras", "Enregistrer une session")} (bientôt)`,
-    `  ${c("cyan", `curl ${hote}/sessions \\`)}`,
-    `  ${c("cyan", `  -d "spot=anglet-les-cavaliers&duree=90&eau=trouble"`)}`,
-    "",
-    c("dim", "  Sans couleurs : ajouter ?plain à l'adresse."),
-    "",
-  ].join("\n");
+// ───────────────────────── POST /sessions (curl -d) ─────────────────────────
+
+const ouiNon = z.enum(["oui", "non"], { error: "oui ou non" }).transform((v) => v === "oui");
+
+/** Champs acceptés par curl. strict() : tout autre champ est refusé, et aucun champ de santé n'existe ici. */
+export const CurlSessionInput = z.object({
+  spot: z.string({ error: "obligatoire (identifiant, voir /spots)" }).trim().min(1, "obligatoire").max(80),
+  duree: z.string({ error: "obligatoire, en minutes (1 à 600)" }).trim()
+    .regex(/^\d{1,4}$/, "un nombre entier de minutes")
+    .transform(Number)
+    .pipe(z.number().int().min(1, "1 minute au moins").max(600, "600 minutes au plus")),
+  date: z.string().trim().optional(),
+  discipline: z.enum(ACTIVITES, { error: `une de : ${ACTIVITES.join(", ")}` }).optional(),
+  eau: z.enum(["claire", "trouble"], { error: "claire ou trouble" }).optional(),
+  dechets: ouiNon.optional(),
+  odeur: ouiNon.optional(),
+  mousse: ouiNon.optional(),
+  pseudo: z.string().trim().max(40, "40 caractères au plus")
+    .refine((s) => !/[\x00-\x1f\x7f-\x9f]/.test(s), "caractères de contrôle interdits").optional(),
+}).strict();
+
+const SANTE = /sympt|otite|gastro|irrit|malad|sant[eé]|diarrh|vomi|fi[eè]vre|douleur|consent/i;
+const aujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); // AAAA-MM-JJ
+
+/** Corps de curl -d (texte urlencodé) ou JSON → { champs } ou { erreur, details }. Un champ répété est refusé. */
+export function lireCorps(body) {
+  let entrees;
+  if (typeof body === "string") entrees = [...new URLSearchParams(body.trim())];
+  else if (body && typeof body === "object" && !Array.isArray(body)) entrees = Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : String(v)]);
+  else entrees = [];
+  if (!entrees.length) return { erreur: "Rien reçu : ajoute les champs avec -d." };
+  const champs = {}, details = [];
+  const connus = new Set(E.CHAMPS.map(([k]) => k));
+  for (const [k, v] of entrees) {
+    if (SANTE.test(k)) return { erreur: "Pas de symptômes par curl.", details: ["Ils demandent un consentement explicite (RGPD) : passe par l'appli web."] };
+    if (!connus.has(k)) details.push(`champ inconnu : « ${k.slice(0, 40)} »`);
+    else if (k in champs) details.push(`champ répété : « ${k} »`);
+    else champs[k] = v;
+  }
+  if (details.length) return { erreur: "Fiche refusée.", details: [...details, `champs acceptés : ${[...connus].join(", ")}`] };
+  return { champs };
 }
 
-function aide(req, { inconnu } = {}) {
-  const { c } = ecran(req);
-  return [
-    "",
-    inconnu ? `  ${c("jaune", `Écran inconnu : ${req.path}`)}` : `  ${c("gras", `${NOM()} : aide`)}`,
-    "",
-    "  /              accueil",
-    "  /spots         les spots (bientôt)",
-    "  /sessions      les dernières sessions (bientôt)",
-    "  /stats         heures dans l'eau et pollution (bientôt)",
-    "  /aide          cette aide",
-    "",
-    c("dim", "  Ajouter ?plain pour un affichage sans couleurs."),
-    "",
-  ].join("\n");
+/** Champs curl validés → fiche au format de l'API (même validation zod que le web). */
+export function versFiche(d) {
+  const pollution = {};
+  if (d.eau !== undefined) pollution.eau_trouble = d.eau === "trouble";
+  if (d.dechets !== undefined) pollution.dechets = d.dechets;
+  if (d.odeur !== undefined) pollution.odeur = d.odeur;
+  if (d.mousse !== undefined) pollution.mousse_ou_irisation = d.mousse;
+  return {
+    spot_id: d.spot,
+    date: d.date || aujourdhui(),
+    duree_min: d.duree,
+    ...(d.discipline && { discipline: d.discipline }),
+    ...(d.pseudo && { pseudo: d.pseudo }),
+    ...(Object.keys(pollution).length && { pollution }),
+  };
 }
 
-/** Routeur des écrans texte. À monter AVANT express.static : sinon curl / recevrait la page de démo HTML. */
-export function terminalRouter(limiteGenerale) {
+// ───────────────────────── Routeur ─────────────────────────
+
+/**
+ * Routeur des écrans texte. À monter AVANT express.static : sinon curl / recevrait la page de démo HTML.
+ * limiteGenerale : DOCAGENT_RATE_LIGHT, partagée avec /api. enregistrer : DOCAGENT_RATE_FICHES, la même
+ * instance que POST /api/fiches/sessions (un seul compteur par IP réelle, X-Forwarded-For via trust proxy).
+ */
+export function terminalRouter(db, { limiteGenerale, enregistrer }) {
   const r = express.Router();
-  r.use((req, res, next) => (estTerminal(req) && !horsTerminal(req.path) ? limiteGenerale(req, res, next) : next("router")));
   r.use((req, res, next) => {
-    res.set({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", Vary: "User-Agent" });
-    next();
+    if (!estTerminal(req) || horsTerminal(req.path)) return next("router");
+    req.ecranTexte = true; // les refus des limites (guard.js) partent en texte
+    res.set("Content-Type", "text/plain; charset=utf-8");
+    limiteGenerale(req, res, next);
   });
-  r.get("/", (req, res) => res.send(accueil(req)));
-  r.get("/aide", (req, res) => res.send(aide(req)));
-  r.use((req, res) => res.status(404).send(aide(req, { inconnu: true })));
+
+  const envoyer = (res, texte, status = 200) => res.status(status).send(texte.endsWith("\n") ? texte : `${texte}\n`);
+  const spotInconnu = (req, res, id, status) => {
+    const c = ctx(req);
+    envoyer(res, E.erreur(c, `Spot inconnu : ${E.coupe(E.nettoyer(id) || "(vide)", 50).trimEnd()}`, [],
+      [...E.listeSpots(c, db.listSpots().map((s) => s.id)), "", "  " + c.c("dim", "Détail : /spots/<id> · Liste complète : /spots")]), status);
+  };
+
+  r.get("/", (req, res) => envoyer(res, E.accueil(ctx(req), NOM())));
+  r.get("/aide", (req, res) => envoyer(res, E.aide(ctx(req), NOM())));
+  r.get("/spots", (req, res) => envoyer(res, E.ecranSpots(ctx(req), db.listSpots())));
+  r.get("/spots/:id", (req, res) => {
+    const spot = db.getSpot(req.params.id);
+    return spot ? envoyer(res, E.ecranSpot(ctx(req), spot)) : spotInconnu(req, res, req.params.id, 404);
+  });
+  r.get("/stats", (req, res) => envoyer(res, E.ecranStats(ctx(req), db.stats())));
+  r.get("/sessions", (req, res) => envoyer(res, E.ecranSessions(ctx(req), db.listSessions({ limit: 10 }))));
+  const uneSession = (req, res) => {
+    const s = db.trouverSession(req.params.id);
+    if (s) return envoyer(res, E.ecranSession(ctx(req), s, { urlWeb: `${site(req)}/sessions/${s.id}` }));
+    envoyer(res, E.erreur(ctx(req), "Fiche introuvable.", [
+      "Il faut l'identifiant complet ou ses 8 premiers caractères (sans ambiguïté).",
+      "Les identifiants sont dans /sessions.",
+    ]), 404);
+  };
+  r.get("/session/:id", uneSession);
+  r.get("/sessions/:id", uneSession); // même adresse que la page web : un copier-coller marche aussi
+
+  r.post("/sessions", enregistrer, (req, res) => {
+    const c = ctx(req);
+    const exemple = [
+      `  ${c.c("gras", "Exemple")}`,
+      `  ${c.c("cyan", `curl ${c.site}/sessions \\`)}`,
+      `  ${c.c("cyan", '  -d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"')}`,
+      "",
+      ...E.champs(c),
+    ];
+    const lu = lireCorps(req.body);
+    if (lu.erreur) return envoyer(res, E.erreur(c, lu.erreur, lu.details, exemple), 400);
+    const v = CurlSessionInput.safeParse(lu.champs);
+    if (!v.success) return envoyer(res, E.erreur(c, "Fiche refusée.", erreurs(v.error), exemple), 400);
+    if (!db.spotExiste(v.data.spot)) return spotInconnu(req, res, v.data.spot, 400);
+    const f = SessionInput.safeParse(versFiche(v.data));
+    if (!f.success) return envoyer(res, E.erreur(c, "Fiche refusée.", erreurs(f.error), exemple), 400);
+    const { source, ...fiche } = f.data;
+    const { session } = db.createSession(fiche, { source: "curl", statut: "non_verifiee" });
+    envoyer(res, [
+      "",
+      `  ${c.c("vert", "✓ Session enregistrée, merci !")} ${c.c("dim", "Elle reste « non vérifiée » jusqu'à relecture.")}`,
+      E.ecranSession(c, session, { titre: "Ta fiche", urlWeb: `${c.site}/sessions/${session.id}` }),
+    ].join("\n"), 201);
+  });
+
+  r.get("/vague", async (req, res) => {
+    const c = ctx(req);
+    res.set("X-Accel-Buffering", "no"); // sinon NPM (nginx) retient le flux et tout arrive d'un coup
+    if (c.plain) return envoyer(res, ["", ...E.imageVague(0, c), "", "  Surfrider App · /aide", ""].join("\n"));
+    res.write(`\n${E.imageVague(0, c).join("\n")}\n`);
+    for (let i = 1; i < E.VAGUE_IMAGES && !res.destroyed; i++) {
+      await new Promise((ok) => setTimeout(ok, E.VAGUE_PAS_MS));
+      // Remonter de la hauteur de la vague, puis redessiner par-dessus.
+      res.write(`\x1b[${E.VAGUE_HAUTEUR}A${E.imageVague(i, c).join("\n")}\n`);
+    }
+    if (!res.destroyed) res.end(`\n  ${c.c("gras", "Surfrider App")} ${c.c("dim", "· curl /aide pour la suite")}\n\n`);
+  });
+
+  // Toute autre route (ou méthode) : l'aide, avec un message clair.
+  r.use((req, res) => envoyer(res, E.aide(ctx(req), NOM(), { inconnu: `${req.method === "GET" ? "" : `${req.method} `}${req.path}` }), 404));
   return r;
 }

@@ -116,6 +116,14 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
 
     getSession: (id) => ficheItemPublic(db.prepare(`${SELECT_SESSION} WHERE s.id = ?`).get(id)),
 
+    /** Fiche par identifiant complet ou par ses premiers caractères (8 au moins, écrans curl). null si ambigu. */
+    trouverSession(debut) {
+      const d = String(debut ?? "").toLowerCase();
+      if (!/^[0-9a-f-]{8,36}$/.test(d)) return null;
+      const rows = db.prepare("SELECT id FROM sessions WHERE id LIKE ? LIMIT 2").all(`${d}%`);
+      return rows.length === 1 ? api.getSession(rows[0].id) : null;
+    },
+
     /**
      * Crée une fiche. Idempotente par client_uuid : rejouer l'envoi (file hors ligne) renvoie la même
      * fiche sans doublon. Les entrées sont déjà validées (zod) par l'appelant.

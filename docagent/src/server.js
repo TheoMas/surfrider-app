@@ -18,7 +18,8 @@ import { remplirFiche } from "./surf.js";
 import { guard, limitsFromEnv, requireAdmin, publicStatus, publicReport, publicEvent, publicFiche, publicModels, isPublic, trustProxy, corsOrigin } from "./guard.js";
 import { openDb } from "./db.js";
 import { fichesRouter } from "./fiches.js";
-import { terminalRouter } from "./terminal.js";
+import { terminalRouter, estTerminal, horsTerminal } from "./terminal.js";
+import { demarrerConditions } from "./meteo.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -40,19 +41,24 @@ app.disable("x-powered-by");
 app.use((req, res, next) => {
   // CORS : rien en production (même origine via NPM), localhost:3000 seulement en développement.
   const origin = corsOrigin(req.get("origin"));
-  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil", Vary: "Origin" });
-  res.set("X-Content-Type-Options", "nosniff");
+  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil" });
+  // Sur toutes les réponses, web comme curl : la même adresse sert du texte ou du HTML selon le User-Agent,
+  // aucun cache (navigateur, NPM) ne doit servir l'un à la place de l'autre.
+  res.vary("User-Agent");
+  if (origin) res.vary("Origin");
+  res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 app.use(express.json({ limit: "256kb" }));
 app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
-app.use(terminalRouter(limiteGenerale)); // AVANT la page de démo : curl / doit recevoir du texte
-app.use(express.static(path.join(root, "public")));
+const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl et /api/fiches
+app.use(terminalRouter(db, { limiteGenerale, enregistrer })); // AVANT la page de démo : curl / doit recevoir du texte
+app.use(express.static(path.join(root, "public"), { cacheControl: false }));
 
 app.use("/api", limiteGenerale);
-app.use("/api/fiches", fichesRouter(db, limits));
+app.use("/api/fiches", fichesRouter(db, limits, { enregistrer }));
 
 app.get("/api/ia/status", async (req, res) =>
   res.json({ ai: publicStatus(aiStatus()), installedModels: publicModels(await installedModels()), agents: DEFAULT_AGENTS, knowledgeChunks: kb.chunks.length })
@@ -130,6 +136,8 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status || err.statusCode || 500;
   if (status >= 500) console.error("[docagent]", err);
+  if (estTerminal(req) && !horsTerminal(req.path))
+    return res.status(status).type("text/plain; charset=utf-8").send(`\n  ${status === 413 ? "Envoi trop volumineux." : status < 500 ? "Requête invalide (corps illisible ?). Voir /aide." : "Erreur interne."}\n\n`);
   res.status(status).json({ error: status === 413 ? "Envoi trop volumineux." : status < 500 ? "Requête invalide." : "Erreur interne." });
 });
 
@@ -153,5 +161,6 @@ function start() {
     });
     if (!ai.available) console.log(`  (désactivé : ${ai.reason})`);
     console.log(`Base de connaissances : ${kb.chunks.length} passages`);
+    demarrerConditions(db); // Open-Meteo toutes les 30 min → conditions_cache (DOCAGENT_METEO=0 pour couper)
   });
 }

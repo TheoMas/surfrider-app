@@ -108,14 +108,14 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
     res.set("RateLimit-Policy", `${rate.max};w=${Math.round(rate.windowMs / 1000)}`);
     if (!r.ok) {
       res.set("Retry-After", String(r.retryAfterS));
-      return res.status(429).json({ error: `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.` });
+      return refus(req, res, 429, `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.`);
     }
     const slot = slots.acquire(key);
     if (slot.error) {
       res.set("Retry-After", String(retryAfterBusyS));
       return slot.error === "ip"
-        ? res.status(429).json({ error: `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.` })
-        : res.status(503).json({ error: `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.` });
+        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.`)
+        : refus(req, res, 503, `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.`);
     }
     res.on("close", slot.release);
     res.on("finish", slot.release);
@@ -124,6 +124,10 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
   mw.slots = slots;
   return mw;
 }
+
+/** Refus en JSON, ou en texte pour les écrans curl (req.ecranTexte, posé par terminal.js). */
+const refus = (req, res, status, error) =>
+  req.ecranTexte ? res.status(status).type("text/plain; charset=utf-8").send(`\n  ${error}\n\n`) : res.status(status).json({ error });
 
 const humanDelay = (s) => (s < 90 ? `${s} s` : `${Math.ceil(s / 60)} min`);
 

@@ -192,7 +192,20 @@ Deux préfixes : **`/api/fiches`** pour les données (SQLite, jamais de modèle 
 
 **`/api/ia`** : `POST /analyze` (flux SSE ou `?format=md`), `POST /surf/session` (récit → brouillon de fiche + relances, n'enregistre rien), `GET /reports/:id/export`, `GET /status`, `GET /knowledge?q=`, `POST /reset` (jeton admin).
 
-**Écrans curl** ([src/terminal.js](src/terminal.js)) : un client `curl/…` ou `Wget/…` reçoit du texte sur 80 colonnes, hors de `/api` et `/mcp` (qui restent en JSON pour tout le monde). Phase 1 : accueil et aide.
+**Écrans curl** ([src/terminal.js](src/terminal.js), rendu dans [src/ecrans.js](src/ecrans.js)) : un client `curl/…` ou `Wget/…` reçoit du texte sur 80 colonnes, en couleurs ANSI et cadres de boîte (`?plain` : sans couleurs), hors de `/api` et `/mcp` (qui restent en JSON pour tout le monde).
+
+| Écran | Contenu |
+|---|---|
+| `/` · `/aide` | accueil, commandes avec un exemple chacune, champs de `POST /sessions` |
+| `/spots` · `/spots/<id>` | houle, vent, eau, marée (cache Open-Meteo, avec son heure), sessions, pollution signalée |
+| `/sessions` · `/session/<id>` | 10 dernières sessions (badge « non vérifiée ») ; une fiche, sans symptômes (8 premiers caractères de l'id suffisent) |
+| `/stats` | heures dans l'eau et signalements de pollution en barres |
+| `/vague` | une vague animée en flux, moins de 3 s |
+| `POST /sessions` | `curl …/sessions -d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"` : fiche `non_verifiee`, source `curl`, aucun champ de santé, `DOCAGENT_RATE_FICHES` (même compteur que l'API) |
+
+Toute autre route renvoie l'aide (404). `Vary: User-Agent` et `Cache-Control: no-store` sur toutes les réponses. Seule ligne autorisée au-delà de 80 colonnes : l'adresse web d'une fiche, seule sur sa ligne pour rester cliquable.
+
+**Conditions** ([src/meteo.js](src/meteo.js)) : tâche de fond toutes les 30 min, un appel groupé par API Open-Meteo (Marine et Forecast) pour tous les spots, résultat dans `conditions_cache`. Les écrans ne lisent que ce cache ; en cas de panne, les dernières conditions restent servies avec leur heure. `DOCAGENT_METEO=0` coupe la tâche.
 
 **Hors ligne** : les heuristiques de la fiche sont dans [src/surf-heuristiques.js](src/surf-heuristiques.js), module pur (aucun import) que la PWA importe pour remplir une fiche sans réseau (`ficheHorsLigne`).
 

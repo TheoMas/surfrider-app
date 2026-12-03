@@ -73,9 +73,10 @@ export function completerDuree(f) {
   return f;
 }
 
-export function fichesRouter(db, limits) {
+export function fichesRouter(db, limits, { enregistrer = guard(limits.fiches) } = {}) {
+  // Limite d'écriture jamais exemptée, même pour un appel signé. server.js passe la même instance
+  // qu'à curl (POST /sessions) : un même compteur par IP pour toutes les voies d'écriture.
   const r = express.Router();
-  const enregistrer = guard(limits.fiches); // jamais exemptée, même pour un appel signé
 
   r.get("/spots", (req, res) => {
     const lat = Number(req.query.lat), lon = Number(req.query.lon);
