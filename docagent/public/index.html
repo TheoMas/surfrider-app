@@ -81,13 +81,16 @@
     /* En-tête */
     header.site { border-bottom: 1px solid var(--color-border); }
     header.site .wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 64px; }
-    .brand { display: inline-flex; align-items: center; min-height: var(--tap); font: 400 30px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; text-decoration: none; color: var(--color-text); }
+    .brand { display: inline-flex; align-items: center; gap: .25em; min-height: var(--tap); font: 400 30px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; text-decoration: none; color: var(--color-text); }
     .brand span { color: var(--color-action); }
     :root[data-theme="dark"] .brand span { color: var(--sf-sky); }
     .ghost { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 var(--space-3);
       font: 700 15px/1.2 var(--font-body); color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-btn); cursor: pointer; text-decoration: none; transition: background-color .2s ease, border-color .2s ease; }
     .ghost:hover { background: var(--color-bg-soft); border-color: var(--color-text-muted); }
     .ghost:active { transform: translateY(1px); }
+    .ghost.icone { padding: 0; width: var(--tap); }
+    .ghost.icone .soleil, :root[data-theme="dark"] .ghost.icone .lune { display: none; }
+    :root[data-theme="dark"] .ghost.icone .soleil { display: block; }
 
     /* Titre */
     .intro { padding: var(--space-5) 0 var(--space-4); }
@@ -126,6 +129,10 @@
     .agents li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--color-border); transition: border-color .3s ease; }
     .agents li p { grid-column: 1 / -1; margin: 0; color: var(--color-text-muted); }
     .agents li .role { grid-column: 1 / -1; font-weight: 700; color: var(--color-text); }
+    .agents .cout { margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); background: var(--color-bg-soft); border-radius: var(--radius-btn);
+      font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .agents li .mesures { font-size: 14px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+    .agents li .mesures:empty { display: none; }
     .agents .statut { font-size: 14px; font-weight: 700; color: var(--color-text-muted); white-space: nowrap; }
     .agents li[data-etat="running"] { border-top-color: var(--color-action); }
     .agents li[data-etat="running"] .statut { color: var(--color-action); }
@@ -174,7 +181,11 @@
 <header class="site">
   <div class="wrap">
     <a class="brand" href="./">Surfrider <span>App</span></a>
-    <button class="ghost" id="theme" type="button" aria-pressed="false">Thème sombre</button>
+    <button class="ghost icone" id="theme" type="button" aria-pressed="false" aria-label="Thème sombre" title="Thème sombre">
+      <!-- Icônes Phosphor (regular, MIT) : lune en thème clair, soleil en thème sombre. -->
+      <svg class="lune" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg>
+      <svg class="soleil" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg>
+    </button>
   </div>
 </header>
 
@@ -213,6 +224,7 @@
   <section class="agents wrap" aria-labelledby="titre-agents">
     <h2 id="titre-agents">Qui relit votre document</h2>
     <p class="chapo">Chaque agent a un rôle. Leur état s'affiche ici pendant l'analyse. Si un modèle ne répond pas, l'agent continue avec des règles simples.</p>
+    <p class="cout" id="cout" aria-live="off">Lancez une analyse : le temps et les tokens de chaque agent s'affichent ici au fil de l'eau.</p>
     <ol id="liste-agents" aria-live="off"></ol>
   </section>
 
@@ -236,6 +248,7 @@
 
 <script type="module" src="./docagent-widget.js"></script>
 <script type="module">
+  import { mesures } from "./docagent-widget.js";
   const $ = (s) => document.querySelector(s);
   const SAMPLES = {
     cr: `# Compte rendu de réunion : opération plage propre
@@ -267,7 +280,7 @@ Partagez avant que cet article soit supprimé !`,
   const btnTheme = $("#theme");
   const appliquerTheme = (t) => {
     document.documentElement.dataset.theme = t;
-    btnTheme.setAttribute("aria-pressed", String(t === "dark")); // libellé fixe, l'état est porté par aria-pressed
+    btnTheme.setAttribute("aria-pressed", String(t === "dark")); // nom fixe « Thème sombre », l'état est porté par aria-pressed
   };
   appliquerTheme(document.documentElement.dataset.theme);
   btnTheme.addEventListener("click", () => {
@@ -282,7 +295,6 @@ Partagez avant que cet article soit supprimé !`,
 
   // Agents et rôles (aucun nom de machine : seulement ce que fait chacun).
   const liste = $("#liste-agents");
-  const etats = {};
   const LIBELLES = { attente: "en attente", running: "en cours", ia: "terminé", degrade: "règles simples", annule: "annulé" };
   function dessinerAgents(roles) {
     liste.innerHTML = "";
@@ -290,39 +302,66 @@ Partagez avant que cet article soit supprimé !`,
       const li = document.createElement("li");
       li.dataset.agent = r.id;
       li.dataset.etat = "attente";
-      li.innerHTML = `<h3></h3><span class="statut">en attente</span><span class="role"></span><p></p>`;
+      li.innerHTML = `<h3></h3><span class="statut">en attente</span><span class="role"></span><p class="desc"></p><p class="mesures"></p>`;
       li.querySelector("h3").textContent = r.label;
       li.querySelector(".role").textContent = r.role;
-      li.querySelector("p").textContent = r.pendant;
+      li.querySelector(".desc").textContent = r.pendant;
       liste.append(li);
     }
   }
-  function majAgent(id, etat, ms) {
+  const sec = (ms) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+  const nb = (x) => Number(x ?? 0).toLocaleString("fr-FR");
+  const runs = {}; // id → dernières mesures reçues
+  let debut = 0, tic = null;
+  function majAgent(id, etat, d = {}) {
     const li = liste.querySelector(`[data-agent="${id}"]`);
     if (!li) return;
     li.dataset.etat = etat;
-    li.querySelector(".statut").textContent = etat === "ia" && ms != null ? `terminé en ${(ms / 1000).toFixed(1).replace(".", ",")} s` : LIBELLES[etat];
+    li.querySelector(".statut").textContent = etat === "running" && d.debut ? `en cours · ${sec(Date.now() - d.debut)}`
+      : etat === "ia" && d.ms != null ? `terminé en ${sec(d.ms)}` : etat === "degrade" && d.ms != null ? `règles simples · ${sec(d.ms)}` : LIBELLES[etat];
+    li.querySelector(".mesures").textContent = etat === "ia" ? mesures(d) : etat === "degrade" && d.reason ? `sans modèle : ${d.reason}` : "";
   }
-  // La vérification croisée accompagne cohérence et fiabilité.
+  // La vérification croisée : le second modèle travaille dans cohérence et fiabilité.
   function majVerification() {
-    const c = etats.coherence, f = etats.fiabilite;
+    const c = runs.coherence, f = runs.fiabilite;
     if (!c && !f) return majAgent("verification", "attente");
-    if (c === "running" || f === "running") return majAgent("verification", "running");
-    majAgent("verification", c === "ia" || f === "ia" ? "ia" : "degrade");
+    if (c?.etat === "running" || f?.etat === "running") return majAgent("verification", "running", { debut: Math.min(...[c, f].filter((x) => x?.etat === "running").map((x) => x.debut)) });
+    const modeles = [...new Set([c, f].flatMap((x) => x?.served_by ?? []))];
+    const ok = c?.etat === "ia" || f?.etat === "ia";
+    majAgent("verification", ok ? "ia" : "degrade", ok ? { ms: Math.max(c?.ms ?? 0, f?.ms ?? 0), served_by: modeles } : {});
+    if (ok && modeles.length < 2) liste.querySelector('[data-agent="verification"] .mesures').textContent = "un seul modèle disponible : pas de second avis";
+  }
+  function majCout(fini) {
+    const v = Object.values(runs), finis = v.filter((r) => r.etat !== "running");
+    const tok = finis.reduce((a, r) => a + (r.tokens ?? 0), 0), lus = finis.reduce((a, r) => a + (r.prompt_tokens ?? 0), 0);
+    $("#cout").textContent = `${fini ? "Analyse terminée" : "En cours"} · ${finis.length}/${Math.max(v.length, 6)} agents · ${nb(tok)} tokens générés · ${nb(lus)} tokens lus · ${sec(Date.now() - debut)}`;
+  }
+  function chrono() {
+    clearInterval(tic);
+    tic = setInterval(() => {
+      for (const [id, r] of Object.entries(runs)) if (r.etat === "running") majAgent(id, "running", r);
+      majVerification();
+      majCout(false);
+    }, 200);
   }
   fetch("/api/ia/status").then((r) => r.json()).then((s) => dessinerAgents(s.roles ?? [])).catch(() => {});
 
   const agent = $("#agent");
   agent.addEventListener("docagent:start", () => {
-    for (const k of Object.keys(etats)) delete etats[k];
+    for (const k of Object.keys(runs)) delete runs[k];
     liste.querySelectorAll("li").forEach((li) => majAgent(li.dataset.agent, "attente"));
+    debut = Date.now();
+    chrono();
   });
   agent.addEventListener("docagent:agent", (e) => {
-    const { agent: id, etat, ms } = e.detail;
-    etats[id] = etat;
-    majAgent(id, etat, ms);
+    const d = e.detail;
+    runs[d.agent] = { ...d };
+    majAgent(d.agent, d.etat, d);
     majVerification();
+    majCout(false);
   });
+  agent.addEventListener("docagent:done", () => { clearInterval(tic); majVerification(); majCout(true); });
+  agent.addEventListener("docagent:erreur", () => clearInterval(tic));
 
   // Dépôt de fichier : glisser-déposer ou bouton (clavier). L'analyse part aussitôt.
   const depot = $("#depot"), input = $("#fichier"), etat = $("#etat-depot");

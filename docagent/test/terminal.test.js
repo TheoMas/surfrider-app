@@ -514,12 +514,21 @@ test("/docagent/ : page, widget et polices auto-hébergées servis, sans nom de 
   const page = (await curl("/docagent/", { ua: "Mozilla/5.0" })).body;
   const widget = (await curl("/docagent/docagent-widget.js", { ua: "Mozilla/5.0" })).body;
   for (const t of [page, widget]) {
-    assert.doesNotMatch(t, /terminator|served_by|serveurs|fonts\.googleapis/i);
+    assert.doesNotMatch(t, /terminator|fonts\.googleapis/i); // les noms affichés viennent de l'API, déjà réduits à des rôles
     assert.doesNotMatch(t, /[—–]/, "pas de tiret long");
   }
   assert.match(page, /id="fichier"[^>]*accept="\.txt,\.md,\.pdf,\.docx/);
   assert.match(page, /data-theme/);
   assert.match(widget, /analyzeFile/);
+  // Mesures par agent et données d'avant : tokens générés et lus, débit, modèle (par son rôle), confidentialité.
+  for (const m of ["tokens générés", "tok/s", "Exécuté par", "données envoyées hors de la machine", "Notes indépendantes de", "Détecté par"])
+    assert.ok(widget.includes(m), m);
+  assert.match(page, /id="cout"/);
+  assert.match(page, /class="mesures"/);
+  // Bouton de thème : icône seule, nom accessible et état.
+  assert.match(page, /id="theme"[^>]*aria-pressed="false"[^>]*aria-label="Thème sombre"/);
+  assert.match(page, /<svg class="lune"[^>]*aria-hidden="true"/);
+  assert.match(page, /<svg class="soleil"[^>]*aria-hidden="true"/);
 });
 
 test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F, Windows, ?plain", async () => {

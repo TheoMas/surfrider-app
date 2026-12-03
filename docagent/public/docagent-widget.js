@@ -18,6 +18,19 @@ const AGENT_LABELS = {
   structureur: "Structureur", fiabilite: "Fiabilité", synthese: "Synthèse",
 };
 
+const n = (x) => Number(x ?? 0).toLocaleString("fr-FR");
+const sec = (ms) => `${(Number(ms ?? 0) / 1000).toFixed(1).replace(".", ",")} s`;
+/** Mesures d'un agent : durée, tokens générés et lus, débit, modèle (désigné par son rôle en public). */
+export function mesures(r, { avecModele = true } = {}) {
+  if (!r) return "";
+  const out = [sec(r.ms)];
+  if (r.tokens) out.push(`${n(r.tokens)} tokens générés`);
+  if (r.prompt_tokens) out.push(`${n(r.prompt_tokens)} lus`);
+  if (r.tokens_per_s) out.push(`${String(r.tokens_per_s).replace(".", ",")} tok/s`);
+  if (avecModele && r.served_by?.length) out.push(r.served_by.join(" + "));
+  return out.join(" · ");
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const CSS = `
@@ -112,6 +125,7 @@ class DocAgentElement extends HTMLElement {
   async stream(url, init) {
     this.report = null;
     this.runs = {};
+    this.debut = Date.now();
     this.$(".launch").disabled = true;
     this.renderPanel();
     this.announce("Analyse en cours…");
@@ -147,13 +161,15 @@ class DocAgentElement extends HTMLElement {
       this.emit("docagent:document", e);
     }
     if (e.type === "agent_start") {
-      this.runs[e.agent] = { state: "running" };
-      this.emit("docagent:agent", { agent: e.agent, etat: "running" });
+      this.runs[e.agent] = { state: "running", debut: Date.now() };
+      this.emit("docagent:agent", { agent: e.agent, etat: "running", debut: this.runs[e.agent].debut });
+      this.chrono();
     }
     if (e.type === "agent_done") {
       const state = e.mode === "ia" ? "ia" : e.mode === "annulé" ? "annule" : "degrade";
-      this.runs[e.agent] = { state, ms: e.ms };
-      this.emit("docagent:agent", { agent: e.agent, etat: state, ms: e.ms });
+      const { ms, tokens, prompt_tokens, tokens_per_s, served_by, reason } = e;
+      this.runs[e.agent] = { state, ms, tokens, prompt_tokens, tokens_per_s, served_by, reason };
+      this.emit("docagent:agent", { agent: e.agent, etat: state, ...this.runs[e.agent] });
     }
     if (e.type === "done") {
       this.report = e.report;
@@ -164,6 +180,27 @@ class DocAgentElement extends HTMLElement {
     this.renderPanel();
   }
 
+  /** Tant qu'un agent tourne, son temps défile (toutes les 200 ms). */
+  chrono() {
+    if (this.tic) return;
+    this.tic = setInterval(() => {
+      if (!Object.values(this.runs).some((r) => r.state === "running") || this.report) { clearInterval(this.tic); this.tic = null; return; }
+      if (!this.report) this.renderPanel();
+    }, 200);
+  }
+
+  /** Totaux en direct : agents terminés, tokens générés et lus, temps écoulé. */
+  totaux() {
+    const runs = Object.values(this.runs);
+    const finis = runs.filter((r) => r.state !== "running");
+    return {
+      finis: finis.length, total: runs.length,
+      tokens: finis.reduce((a, r) => a + (r.tokens ?? 0), 0),
+      lus: finis.reduce((a, r) => a + (r.prompt_tokens ?? 0), 0),
+      ms: this.debut ? Date.now() - this.debut : 0,
+    };
+  }
+
   renderPanel() {
     const panel = this.$(".panel");
     panel.hidden = false;
@@ -171,12 +208,16 @@ class DocAgentElement extends HTMLElement {
       .filter((id) => this.runs[id])
       .map((id) => {
         const r = this.runs[id];
-        const txt = r.state === "running" ? "en cours" : r.state === "ia" ? `${(r.ms / 1000).toFixed(1).replace(".", ",")} s` : r.state === "annule" ? "annulé" : "règles simples";
-        return `<span class="pill ${r.state}">${AGENT_LABELS[id]} : ${txt}</span>`;
+        const txt = r.state === "running" ? `en cours · ${sec(Date.now() - r.debut)}`
+          : r.state === "ia" ? mesures(r, { avecModele: false })
+          : r.state === "annule" ? "annulé" : `règles simples · ${sec(r.ms)}`;
+        return `<span class="pill ${r.state}" title="${esc(r.state === "ia" ? (r.served_by ?? []).join(" + ") : r.reason || "")}">${AGENT_LABELS[id]} : ${txt}</span>`;
       })
       .join("");
     if (!this.report) {
-      panel.innerHTML = `<div class="agents">${pills || '<span class="pill running">Démarrage</span>'}</div><div aria-hidden="true"><div class="squelette"></div><div class="squelette"></div><div class="squelette"></div></div>`;
+      const t = this.totaux();
+      panel.innerHTML = `<div class="local">En cours · ${t.finis}/${t.total || "?"} agents terminés · ${n(t.tokens)} tokens générés · ${n(t.lus)} lus · ${sec(t.ms)}</div>
+        <div class="agents">${pills || '<span class="pill running">Démarrage</span>'}</div><div aria-hidden="true"><div class="squelette"></div><div class="squelette"></div><div class="squelette"></div></div>`;
       return;
     }
     const degraded = !this.report.ai.available || Object.values(this.report.runs).some((r) => r.mode !== "ia");
@@ -189,7 +230,9 @@ class DocAgentElement extends HTMLElement {
     panel.innerHTML = `
       <div class="local ${f.confidentialite === "internet" ? "warn" : ""}">${
         { machine: "Traitement local", "réseau privé": "Traitement sur les machines de l'équipe, rien ne part ailleurs", internet: "Attention : traitement par un serveur hors réseau privé" }[f.confidentialite]
-      } · ${f.tokens_generes} tokens générés en ${(f.duree_totale_ms / 1000).toFixed(1).replace(".", ",")} s</div>
+      } · données envoyées hors de la machine : <strong>${esc(f.donnees_envoyees_hors_machine)}</strong> · ${n(f.tokens_generes)} tokens générés, ${n(f.tokens_lus)} lus, en ${sec(f.duree_totale_ms)}${
+        f.serveurs?.length ? `<br><span class="muted">Exécuté par : ${f.serveurs.map(esc).join(" + ")}</span>` : ""
+      }</div>
       <div class="agents">${pills}</div>
       ${degraded ? `<div class="banner">Mode dégradé : certains agents ont tourné sans modèle (${esc(this.report.ai.reason || "modèle momentanément indisponible")}). Les résultats sont plus simples mais le service continue.</div>` : ""}
       <div role="tablist" aria-label="Résultats DocAgent">${tabs
@@ -239,22 +282,22 @@ class DocAgentElement extends HTMLElement {
       case "coherence": {
         const v = r.verification ?? {};
         const verif =
-          v.statut === "vérifié" ? `<span class="tag ok">alertes relues par un second modèle</span>`
+          v.statut === "vérifié" ? `<span class="tag ok">alertes relues par ${esc(v.par)}</span>`
           : v.statut === "non vérifié" ? `<span class="tag">non vérifié : ${esc(v.raison)}</span>` : "";
         const issue = (p, ecarte) => `<div class="issue ${ecarte ? "" : esc(p.gravite)}"><strong>${esc(p.type.replace("_", " "))}</strong> <span class="muted">(${esc(p.gravite)})</span>${
           p.verifie_par === "calcul" ? ' <span class="tag ok">vérifié par calcul</span>' : p.confirme ? ' <span class="tag ok">confirmé par 2 modèles</span>' : ""}<br>${esc(p.explication)}${p.extrait ? `<br><em>« ${esc(p.extrait)} »</em>` : ""}<br>→ ${esc(p.suggestion)}${
           p.source ? ` <span class="muted">source : ${esc(p.source)}</span>` : ""}${
           ecarte ? `<br><span class="muted">Écarté par le relecteur : ${esc(p.raison_ecart)}</span>` : p.commentaire_relecteur ? `<br><span class="muted">Relecteur : ${esc(p.commentaire_relecteur)}</span>` : ""}</div>`;
         return `<div class="score">${r.score_coherence}/100</div>
-          <p class="muted">${r.detecte_par === "heuristiques" ? "Détecté par des règles simples" : "Détecté par l'agent Cohérence"} ${verif} · score = ${esc(r.methode)}</p>
+          <p class="muted">Détecté par ${esc(r.detecte_par)} ${verif} · score = ${esc(r.methode)}</p>
           ${r.problemes.length ? r.problemes.map((p) => issue(p)).join("") : "<p>Aucun problème confirmé.</p>"}
           ${r.ecartes?.length ? `<details><summary>${r.ecartes.length} alerte(s) écartée(s) par le second modèle</summary>${r.ecartes.map((p) => issue(p, true)).join("")}</details>` : ""}`;
       }
       case "fiabilite": {
         const deux = r.avis_independants === 2;
         return `<div class="score">${r.score_global}/100${r.incertitude_points != null ? ` <span class="muted">± ${r.incertitude_points}</span>` : ""} · ${esc(r.verdict)}</div>
-          <p class="muted">${deux ? "Deux avis indépendants, de deux modèles différents. " : ""}Méthode : ${esc(r.methode)}.</p>
-          <table><thead><tr><th>Critère</th><th>Poids</th><th>Note</th>${deux ? r.modeles.map((m, i) => `<th>Avis ${i + 1}</th>`).join("") : ""}<th>Pourquoi</th></tr></thead><tbody>${r.criteres
+          <p class="muted">${deux ? `Notes indépendantes de ${r.modeles.map(esc).join(" et ")}. ` : ""}Méthode : ${esc(r.methode)}.</p>
+          <table><thead><tr><th>Critère</th><th>Poids</th><th>Note</th>${deux ? r.modeles.map((m) => `<th>${esc(m.split(" · ")[0])}</th>`).join("") : ""}<th>Pourquoi</th></tr></thead><tbody>${r.criteres
             .map((c) => `<tr><td>${esc(c.nom)}</td><td>${c.poids}</td><td>${c.score}/10<div class="bar"><i style="width:${c.score * 10}%"></i></div>${c.ecart >= 3 ? '<span class="tag warn">désaccord</span>' : ""}</td>${
               deux ? r.modeles.map((m) => `<td>${c.avis.find((a) => a.par === m)?.score ?? "-"}</td>`).join("") : ""
             }<td>${esc(c.justification)}${c.extraits?.length ? `<br><em class="muted">${c.extraits.map((x) => `« ${esc(x)} »`).join(" ")}</em>` : ""}</td></tr>`)
