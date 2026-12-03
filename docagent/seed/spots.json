@@ -1,0 +1,27 @@
+{
+  "_note": "Spots réels de la côte basque et landaise. Coordonnées approximatives (± quelques centaines de mètres), à affiner ; qualite_officielle sera rattachée par script depuis le CSV data.gouv.fr « Qualité des sites de baignade ».",
+  "spots": [
+    { "id": "hendaye-plage", "nom": "Hendaye Plage", "ville": "Hendaye", "lat": 43.3725, "lon": -1.7765 },
+    { "id": "saint-jean-de-luz-lafitenia", "nom": "Lafitenia", "ville": "Saint-Jean-de-Luz", "lat": 43.4172, "lon": -1.6265 },
+    { "id": "guethary-parlementia", "nom": "Parlementia", "ville": "Guéthary", "lat": 43.4255, "lon": -1.6125 },
+    { "id": "bidart-erretegia", "nom": "Erretegia", "ville": "Bidart", "lat": 43.4400, "lon": -1.5985 },
+    { "id": "bidart-centre", "nom": "Plage du Centre", "ville": "Bidart", "lat": 43.4390, "lon": -1.5925 },
+    { "id": "biarritz-marbella", "nom": "Marbella", "ville": "Biarritz", "lat": 43.4720, "lon": -1.5720 },
+    { "id": "biarritz-cote-des-basques", "nom": "Côte des Basques", "ville": "Biarritz", "lat": 43.4797, "lon": -1.5664 },
+    { "id": "biarritz-grande-plage", "nom": "Grande Plage", "ville": "Biarritz", "lat": 43.4840, "lon": -1.5575 },
+    { "id": "anglet-chambre-d-amour", "nom": "Chambre d'Amour", "ville": "Anglet", "lat": 43.4960, "lon": -1.5480 },
+    { "id": "anglet-sables-d-or", "nom": "Sables d'Or", "ville": "Anglet", "lat": 43.5000, "lon": -1.5420 },
+    { "id": "anglet-les-cavaliers", "nom": "Les Cavaliers", "ville": "Anglet", "lat": 43.5160, "lon": -1.5290 },
+    { "id": "anglet-la-barre", "nom": "La Barre", "ville": "Anglet", "lat": 43.5265, "lon": -1.5225 },
+    { "id": "tarnos-plage", "nom": "Tarnos Plage", "ville": "Tarnos", "lat": 43.5455, "lon": -1.5085 },
+    { "id": "ondres-plage", "nom": "Ondres Plage", "ville": "Ondres", "lat": 43.5730, "lon": -1.4920 },
+    { "id": "labenne-ocean", "nom": "Labenne Océan", "ville": "Labenne", "lat": 43.5965, "lon": -1.4675 },
+    { "id": "capbreton-la-piste", "nom": "La Piste", "ville": "Capbreton", "lat": 43.6355, "lon": -1.4480 },
+    { "id": "hossegor-la-graviere", "nom": "La Gravière", "ville": "Soorts-Hossegor", "lat": 43.6730, "lon": -1.4430 },
+    { "id": "hossegor-la-nord", "nom": "La Nord", "ville": "Soorts-Hossegor", "lat": 43.6810, "lon": -1.4410 },
+    { "id": "seignosse-les-estagnots", "nom": "Les Estagnots", "ville": "Seignosse", "lat": 43.7000, "lon": -1.4380 },
+    { "id": "vieux-boucau-plage", "nom": "Plage centrale", "ville": "Vieux-Boucau-les-Bains", "lat": 43.7880, "lon": -1.4130 },
+    { "id": "moliets-plage", "nom": "Moliets Plage", "ville": "Moliets-et-Maâ", "lat": 43.8520, "lon": -1.3900 },
+    { "id": "mimizan-plage", "nom": "Mimizan Plage", "ville": "Mimizan", "lat": 44.2160, "lon": -1.2960 }
+  ]
+}

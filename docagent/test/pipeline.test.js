@@ -1,0 +1,64 @@
+// Tests du pipeline en mode dégradé (sans IA) : lancer avec `npm test`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runPipeline } from "../src/orchestrator.js";
+import { KnowledgeBase } from "../src/rag.js";
+import { toMarkdown } from "../src/export.js";
+
+const CR = `# Compte rendu
+Date : 03/12/2026
+Le budget du projet est fixé à 1200 €. Le language retenu est JavaScript pour pour le front.
+le design sera validé par Inès.
+Le budget de 1500 € doit encore être validé.
+- [ ] Karim : finir l'API avant le 04/12/2026`;
+
+test("tous les agents répondent en mode dégradé", async () => {
+  const events = [];
+  const r = await runPipeline(CR, { onEvent: (e) => events.push(e.type) });
+  assert.deepEqual(Object.keys(r.results).sort(), ["analyste", "coherence", "correcteur", "fiabilite", "structureur", "synthese"]);
+  assert.ok(Object.values(r.runs).every((x) => x.mode === "dégradé"));
+  assert.equal(events.at(-1), "done");
+  assert.equal(r.ai.available, false);
+});
+
+test("le correcteur heuristique corrige les fautes courantes", async () => {
+  const r = await runPipeline(CR, { agents: ["correcteur"] });
+  const t = r.results.correcteur.texte_corrige;
+  assert.match(t, /langage/);
+  assert.doesNotMatch(t, /pour pour/);
+});
+
+test("la cohérence repère la contradiction de budget", async () => {
+  const r = await runPipeline(CR, { agents: ["coherence"] });
+  assert.ok(r.results.coherence.problemes.some((p) => p.type === "contradiction" && /budget/i.test(p.explication)));
+});
+
+test("le structureur extrait champs, dates et actions", async () => {
+  const s = (await runPipeline(CR, { agents: ["structureur"] })).results.structureur;
+  assert.ok(s.champs.some((c) => c.cle === "Date"));
+  assert.ok(s.dates.length >= 2);
+  assert.ok(s.actions.some((a) => /Karim/.test(a.action) && a.echeance === "04/12/2026"));
+});
+
+test("un texte sensationnaliste obtient un score de fiabilité bas", async () => {
+  const f = (await runPipeline("INCROYABLE !!! 100% des gens le savent, aucun doute. Partagez !!!", { agents: ["fiabilite"] })).results.fiabilite;
+  assert.ok(f.score_global < 45, `score ${f.score_global}`);
+  assert.equal(f.verdict, "douteux");
+});
+
+test("le RAG retrouve le bon passage", () => {
+  const kb = new KnowledgeBase();
+  kb.add("regles", "La salle B12 accueille 30 personnes maximum.\n\nLe budget doit être validé par la direction.");
+  assert.equal(kb.search("capacité salle B12")[0].id, "regles#1");
+});
+
+test("l'export Markdown contient toutes les sections", async () => {
+  const md = toMarkdown(await runPipeline(CR));
+  for (const h of ["## Synthèse", "## Analyse", "## Cohérence", "## Fiabilité", "## Données extraites", "## Corrections"]) assert.ok(md.includes(h), h);
+});
+
+test("sans modèle, le rapport atteste qu'aucune donnée ne sort de la machine", async () => {
+  const r = await runPipeline("Le budget est de 10 €.");
+  assert.equal(r.frugalite.confidentialite, "machine");
+  assert.equal(r.frugalite.donnees_envoyees_hors_machine, "aucune");
+});

@@ -1,0 +1,88 @@
+{
+  "machines": {
+    "pc": "http://100.114.30.27:11434",
+    "mac": "http://localhost:11434",
+    "terminator": "llamacpp+http://100.94.212.119:30000",
+    "terminator120": "llamacpp+http://100.94.212.119:30012"
+  },
+  "runs": [
+    {
+      "model": "qwen3:14b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "qwen3:8b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "phi4:14b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "mistral-nemo:12b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "llama3.1:8b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "gemma3:12b",
+      "machine": "pc",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "gemma3:12b",
+      "machine": "mac",
+      "roles": [
+        "relecteur"
+      ]
+    },
+    {
+      "model": "mistral-small3.2",
+      "machine": "mac",
+      "roles": [
+        "relecteur"
+      ]
+    },
+    {
+      "model": "gpt-oss-20b",
+      "machine": "terminator",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    },
+    {
+      "model": "gpt-oss-120b",
+      "machine": "terminator120",
+      "roles": [
+        "producteur",
+        "relecteur"
+      ]
+    }
+  ]
+}

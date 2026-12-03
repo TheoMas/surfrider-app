@@ -1,0 +1,144 @@
+// Serveur HTTP de DocAgent.
+//   POST /api/analyze            { text, agents? }  → flux SSE (progression des agents en direct)
+//   POST /api/analyze?format=md  corps texte brut   → rapport Markdown (pratique avec curl)
+//   GET  /api/reports/:id/export?format=md|json
+//   GET  /api/status
+//   GET  /api/knowledge?q=...    → recherche dans la base de connaissances (RAG)
+import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runPipeline, DEFAULT_AGENTS } from "./orchestrator.js";
+import { toJSON, toMarkdown } from "./export.js";
+import { aiStatus, installedModels, resetAI, warmUp, startHealthMonitor, probeAll } from "./llm.js";
+import { KnowledgeBase } from "./rag.js";
+import { remplirFiche } from "./surf.js";
+import { guard, limitsFromEnv, requireAdmin, publicStatus, publicReport, publicEvent, publicFiche, publicModels, isPublic } from "./guard.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const kb = KnowledgeBase.fromDir(path.join(root, "knowledge"));
+const reports = new Map(); // en mémoire : suffisant pour la nuit (les plus anciens sont oubliés)
+const MAX_REPORTS = 200;
+const keepReport = (r) => {
+  reports.set(r.id, r);
+  while (reports.size > MAX_REPORTS) reports.delete(reports.keys().next().value);
+};
+const MAX_CHARS = 60_000;
+const limits = limitsFromEnv();
+
+export const app = express();
+// Derrière Caddy/nginx sur la même machine : l'IP du visiteur vient de X-Forwarded-For.
+app.set("trust proxy", process.env.DOCAGENT_TRUST_PROXY || "loopback");
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  // Le widget est chargé depuis le site du projet principal : on autorise le cross-origin.
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+  res.set("X-Content-Type-Options", "nosniff");
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+app.use(express.json({ limit: "256kb" }));
+app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
+app.use(express.static(path.join(root, "public")));
+
+app.use("/api", guard(limits.light)); // garde-fou général contre les rafales
+
+app.get("/api/status", async (req, res) =>
+  res.json({ ai: publicStatus(aiStatus()), installedModels: publicModels(await installedModels()), agents: DEFAULT_AGENTS, knowledgeChunks: kb.chunks.length })
+);
+
+// Après avoir lancé Ollama ou téléchargé le modèle : réessayer sans redémarrer le serveur.
+app.post("/api/ai/reset", requireAdmin, async (req, res) => {
+  resetAI();
+  await probeAll();
+  res.json(publicStatus(aiStatus()));
+});
+
+// Une erreur imprévue ne doit jamais faire tomber le serveur pendant la démo.
+process.on("unhandledRejection", (e) => console.error("[docagent] promesse rejetée non gérée :", e));
+process.on("uncaughtException", (e) => console.error("[docagent] exception non gérée :", e));
+
+app.get("/api/knowledge", (req, res) => res.json(kb.search(String(req.query.q || ""), 5)));
+
+app.post("/api/analyze", guard(limits.analyze), async (req, res) => {
+  const text = typeof req.body === "string" ? req.body : req.body?.text;
+  if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
+  if (text.length > MAX_CHARS) return res.status(413).json({ error: `Document trop long (max ${MAX_CHARS} caractères).` });
+  const agents = Array.isArray(req.body?.agents) ? req.body.agents.filter((a) => DEFAULT_AGENTS.includes(a)) : DEFAULT_AGENTS;
+
+  // Si le client part avant la fin, on interrompt les appels aux modèles (GPU libéré pour les autres).
+  const ctrl = new AbortController();
+  res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+
+  if (req.query.format === "md" || req.query.format === "json") {
+    const report = publicReport(await runPipeline(text, { agents, kb, signal: ctrl.signal }));
+    keepReport(report);
+    return req.query.format === "md"
+      ? res.type("text/plain; charset=utf-8").send(toMarkdown(report))
+      : res.json(report);
+  }
+
+  // X-Accel-Buffering : sans ça, nginx retient le flux et la progression n'arrive qu'à la fin.
+  res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.flushHeaders();
+  const send = (e) => { if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(publicEvent(e))}\n\n`); };
+  try {
+    const report = await runPipeline(text, { agents, kb, onEvent: send, signal: ctrl.signal });
+    keepReport(publicReport(report));
+  } catch (e) {
+    send({ type: "error", message: e.message });
+  }
+  res.end();
+});
+
+// Sujet Surfrider : récit libre d'une session → fiche structurée + questions de relance.
+//   POST /api/surf/session { text, aujourdhui?, fichePrecedente? }
+app.post("/api/surf/session", guard(limits.surf), async (req, res) => {
+  const text = typeof req.body === "string" ? req.body : req.body?.text;
+  if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
+  if (text.length > 5000) return res.status(413).json({ error: "Récit trop long (max 5000 caractères)." });
+  const ctrl = new AbortController();
+  res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+  const fichePrecedente = req.body?.fichePrecedente && typeof req.body.fichePrecedente === "object" ? req.body.fichePrecedente : undefined;
+  res.json(publicFiche(await remplirFiche({ text, aujourdhui: req.body?.aujourdhui, fichePrecedente, signal: ctrl.signal })));
+});
+
+app.get("/api/reports/:id/export", (req, res) => {
+  const r = reports.get(req.params.id);
+  if (!r) return res.status(404).json({ error: "Rapport introuvable." });
+  const md = req.query.format === "md";
+  res.attachment(`docagent-${r.id.slice(0, 8)}.${md ? "md" : "json"}`);
+  res.type(md ? "text/markdown; charset=utf-8" : "application/json").send(md ? toMarkdown(r) : toJSON(r));
+});
+
+// Erreurs express (JSON invalide, corps trop gros…) : réponse propre, jamais de pile d'appels.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error("[docagent]", err);
+  res.status(status).json({ error: status === 413 ? "Envoi trop volumineux." : status < 500 ? "Requête invalide." : "Erreur interne." });
+});
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+if (isMain) start();
+
+function start() {
+  const port = Number(process.env.PORT) || 3000;
+  const host = process.env.HOST || "0.0.0.0"; // sur le serveur : 127.0.0.1, seul le proxy est exposé
+  app.listen(port, host, () => {
+    const ai = aiStatus();
+    console.log(`DocAgent sur http://${host === "0.0.0.0" ? "localhost" : host}:${port}${isPublic() ? " (mode public : limites actives, adresses masquées)" : ""}`);
+    for (const e of ai.endpoints) {
+      const agents = Object.entries(ai.routes).filter(([, n]) => n === e.name).map(([a]) => a);
+      console.log(`LLM « ${e.name} » : ${e.url} · ${e.model} · ${e.zone} → ${agents.join(", ") || "secours"}`);
+    }
+    console.log(`Vérification croisée : ${ai.crossCheck ? "active" : "inactive (il faut 2 modèles différents)"}`);
+    warmUp().then((lines) => {
+      lines.forEach((l) => console.log(`Préchargement : ${l}`));
+      startHealthMonitor();
+    });
+    if (!ai.available) console.log(`  (désactivé : ${ai.reason})`);
+    console.log(`Base de connaissances : ${kb.chunks.length} passages`);
+  });
+}

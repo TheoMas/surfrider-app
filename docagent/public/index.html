@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocAgent</title>
+  <style>
+    :root { --bg:#f7f7fb; --fg:#1b1d22; --muted:#5d6470; --card:#fff; --line:#e3e6eb; --accent:#5b4bdb; color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#101114; --fg:#ececf1; --muted:#a1a7b3; --card:#17181c; --line:#2c2f36; --accent:#8f84ff; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+    h1 { margin: 0 0 4px; font-size: 32px; } h1 span { color: var(--accent); }
+    .lead { color: var(--muted); margin: 0 0 24px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 20px; }
+    label { font-weight: 600; display: block; margin-bottom: 8px; }
+    textarea { width: 100%; min-height: 260px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 14px/1.5 ui-monospace, Menlo, monospace; resize: vertical; }
+    textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
+    .row button { font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+    .status { font-size: 13px; color: var(--muted); }
+    pre { background: var(--bg); padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Doc<span>Agent</span></h1>
+  <p class="lead">Assistant documentaire multi-agents : analyse, correction, cohérence, structuration, fiabilité et synthèse.<br>
+    🔒 <strong>100 % local</strong> : vos documents ne quittent jamais la machine.</p>
+
+  <section class="card" aria-labelledby="demo-title">
+    <h2 id="demo-title" style="margin-top:0">Essayer</h2>
+    <label for="doc">Document à analyser</label>
+    <div class="row" role="group" aria-label="Exemples">
+      <button data-sample="cr">Exemple : compte rendu</button>
+      <button data-sample="intox">Exemple : article douteux</button>
+    </div>
+    <textarea id="doc"></textarea>
+    <p class="status" id="status">Connexion au serveur…</p>
+    <doc-agent target="#doc"></doc-agent>
+  </section>
+
+  <section class="card" aria-labelledby="integ-title">
+    <h2 id="integ-title" style="margin-top:0">Intégrer au projet principal</h2>
+    <p>Deux lignes dans n'importe quelle page :</p>
+    <pre>&lt;script type="module" src="http://localhost:3000/docagent-widget.js"&gt;&lt;/script&gt;
+&lt;doc-agent target="#mon-champ"&gt;&lt;/doc-agent&gt;</pre>
+    <p>Ou depuis un terminal :</p>
+    <pre>curl -s -H "Content-Type: text/plain" --data-binary @mon-doc.txt "http://localhost:3000/api/analyze?format=md"</pre>
+  </section>
+</main>
+<script type="module" src="./docagent-widget.js"></script>
+<script type="module">
+  const SAMPLES = {
+    cr: `# Compte rendu de réunion — Projet Nuit de l'Info
+
+Date : 03/12/2026
+Participants : Léa (cheffe de projet), Karim (dev), Inès (design)
+
+## Décisions
+Le budget du projet est fixé à 1200 €. La démo se fera en salle B12 devant 45 personnes.
+Le language de programmation retenu est JavaScript pour pour le front et le back.
+Karim estime que le backend sera terminé jeudi. le design sera validé par Inès.
+
+## Points ouverts
+Le budget de 1500 € doit encore être validé par la direction.
+Il faut choisir un hébergeur.
+
+## Actions
+- [ ] Karim : finir l'API avant le 04/12/2026
+- [ ] Inès : maquettes de l'écran d'accueil
+- [ ] Choisir un hébergeur`,
+    intox: `INCROYABLE !!! Une étude prouve que 100% des étudiants qui codent la nuit deviennent millionnaires.
+
+Les experts sont formels : il n'y a aucun doute, ceux qui dorment ne réussiront JAMAIS. Le gouvernement cache cette vérité depuis des années. Tous les développeurs célèbres l'ont fait.
+
+Partagez avant que cet article soit supprimé !`,
+  };
+  const ta = document.getElementById("doc");
+  ta.value = SAMPLES.cr;
+  document.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => { ta.value = SAMPLES[b.dataset.sample]; ta.focus(); }));
+  fetch("/api/status").then((r) => r.json()).then((s) => {
+    const lines = s.installedModels.map((e) => {
+      const agents = Object.entries(s.ai.routes).filter(([, n]) => n === e.name).map(([a]) => a).join(", ");
+      const role = `${e.name} (${agents || "secours"})`;
+      if (e.models === null) return `${role} : injoignable`;
+      if (!e.models.includes(e.wanted) && !e.models.includes(`${e.wanted}:latest`)) return `${role} : modèle ${e.wanted} absent (ollama pull ${e.wanted})`;
+      return `${role} : ${e.wanted} prêt ✓`;
+    });
+    document.getElementById("status").textContent =
+      `${lines.join(" · ")} · ${s.ai.crossCheck ? "vérification croisée active" : "vérification croisée inactive (un seul modèle disponible)"} · base de connaissances : ${s.knowledgeChunks} passages`;
+  }).catch(() => { document.getElementById("status").textContent = "Serveur DocAgent injoignable."; });
+</script>
+</body>
+</html>

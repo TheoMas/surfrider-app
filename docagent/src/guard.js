@@ -1,0 +1,177 @@
+// Protection du site public : chaque requête coûteuse fait travailler les GPU de l'équipe,
+// donc on limite par IP (débit + requêtes simultanées), on plafonne le total d'analyses en cours,
+// on réserve les routes d'administration et on masque les adresses internes des machines.
+import { timingSafeEqual } from "node:crypto";
+
+const env = process.env;
+export const isPublic = () => env.DOCAGENT_PUBLIC === "1";
+
+/** « 10/15m » → { max: 10, windowMs: 900000 }. Unités : s, m, h. */
+export function parseRate(spec, fallback) {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)?\s*(s|m|h)\s*$/.exec(spec ?? "");
+  if (!m) return parseRate(fallback);
+  const unit = { s: 1000, m: 60_000, h: 3_600_000 }[m[3]];
+  return { max: Number(m[1]), windowMs: Number(m[2] ?? 1) * unit };
+}
+
+/** Fenêtre fixe par clé (IP). */
+export function createRateLimiter({ max, windowMs }) {
+  const hits = new Map(); // clé → { count, resetAt }
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+  }, Math.min(windowMs, 60_000));
+  sweep.unref();
+  return {
+    hit(key) {
+      const now = Date.now();
+      let h = hits.get(key);
+      if (!h || h.resetAt <= now) hits.set(key, (h = { count: 0, resetAt: now + windowMs }));
+      h.count++;
+      return { ok: h.count <= max, retryAfterS: Math.ceil((h.resetAt - now) / 1000), remaining: Math.max(0, max - h.count) };
+    },
+  };
+}
+
+/** Requêtes simultanées : par IP et au total. */
+export function createConcurrency({ perIp, global }) {
+  const byIp = new Map();
+  let total = 0;
+  return {
+    get total() { return total; },
+    acquire(key) {
+      const n = byIp.get(key) ?? 0;
+      if (n >= perIp) return { error: "ip" };
+      if (total >= global) return { error: "global" };
+      byIp.set(key, n + 1);
+      total++;
+      let released = false;
+      return {
+        release() {
+          if (released) return;
+          released = true;
+          total--;
+          const left = (byIp.get(key) ?? 1) - 1;
+          left > 0 ? byIp.set(key, left) : byIp.delete(key);
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Middleware express : débit par IP, puis requêtes simultanées (par IP et au total).
+ * La place est rendue quand la réponse se termine ou que le client part.
+ */
+export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
+  const limiter = createRateLimiter(rate);
+  const slots = createConcurrency({ perIp, global });
+  const mw = (req, res, next) => {
+    const key = req.ip || "inconnu";
+    const r = limiter.hit(key);
+    res.set("RateLimit-Policy", `${rate.max};w=${Math.round(rate.windowMs / 1000)}`);
+    if (!r.ok) {
+      res.set("Retry-After", String(r.retryAfterS));
+      return res.status(429).json({ error: `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.` });
+    }
+    const slot = slots.acquire(key);
+    if (slot.error) {
+      res.set("Retry-After", String(retryAfterBusyS));
+      return slot.error === "ip"
+        ? res.status(429).json({ error: `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.` })
+        : res.status(503).json({ error: `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.` });
+    }
+    res.on("close", slot.release);
+    res.on("finish", slot.release);
+    next();
+  };
+  mw.slots = slots;
+  return mw;
+}
+
+const humanDelay = (s) => (s < 90 ? `${s} s` : `${Math.ceil(s / 60)} min`);
+
+/** Lit les limites depuis l'environnement (valeurs par défaut pensées pour une démo publique). */
+export function limitsFromEnv() {
+  const int = (v, d) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : d);
+  return {
+    analyze: {
+      name: "analyse",
+      rate: parseRate(env.DOCAGENT_RATE_ANALYZE, "10/15m"),
+      perIp: int(env.DOCAGENT_MAX_PER_IP, 1),
+      global: int(env.DOCAGENT_MAX_ANALYSES, 4),
+    },
+    surf: {
+      name: "fiche de session",
+      rate: parseRate(env.DOCAGENT_RATE_SURF, "30/15m"),
+      perIp: int(env.DOCAGENT_MAX_PER_IP_SURF, 2),
+      global: int(env.DOCAGENT_MAX_SURF, 8),
+    },
+    light: { name: "requêtes", rate: parseRate(env.DOCAGENT_RATE_LIGHT, "120/1m"), perIp: 20, global: 500 },
+  };
+}
+
+/**
+ * Routes d'administration (/api/ai/reset) : en public, seulement avec le jeton DOCAGENT_ADMIN_TOKEN
+ * (en-tête « X-DocAgent-Admin »). En local (DOCAGENT_PUBLIC absent), ouvertes comme avant.
+ * On ne se fie pas à l'IP : un proxy mal réglé ferait passer tout le monde pour 127.0.0.1.
+ */
+export function requireAdmin(req, res, next) {
+  if (!isPublic()) return next();
+  const expected = env.DOCAGENT_ADMIN_TOKEN;
+  const given = req.get("x-docagent-admin") ?? "";
+  const ok = !!expected && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  return ok ? next() : res.status(403).json({ error: "Réservé à l'équipe." });
+}
+
+// ───────────── Masquage des adresses internes (IP Tailscale, URL des machines) ─────────────
+
+const URL_RE = /\bhttps?:\/\/[^\s"'),;]+/gi;
+const IP_RE = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g;
+const scrub = (s) => (typeof s === "string" ? s.replace(URL_RE, "[adresse interne]").replace(IP_RE, "[adresse interne]") : s);
+
+/** État des modèles sans URL ni IP : on garde les noms (pc, terminator, mac), zones et métriques. */
+export function publicStatus(ai) {
+  if (!isPublic() || !ai) return ai;
+  return {
+    ...ai,
+    reason: scrub(ai.reason),
+    endpoints: ai.endpoints.map(({ url, ...e }) => ({
+      ...e,
+      lastError: scrub(e.lastError),
+      events: (e.events ?? []).map((ev) => ({ ...ev, msg: scrub(ev.msg) })),
+    })),
+  };
+}
+
+/** Modèles installés par machine, sans URL. */
+export const publicModels = (list) => (isPublic() && Array.isArray(list) ? list.map(({ url, ...m }) => ({ ...m, error: scrub(m.error) })) : list);
+
+const publicRun = (run) => {
+  if (!run || typeof run !== "object") return run;
+  const { hosts, ...rest } = run;
+  return { ...rest, reason: scrub(rest.reason) };
+};
+
+/** Rapport sans adresses internes. Le contenu du document (résultats des agents) n'est pas touché. */
+export function publicReport(report) {
+  if (!isPublic() || !report) return report;
+  const runs = Object.fromEntries(Object.entries(report.runs ?? {}).map(([k, v]) => [k, publicRun(v)]));
+  const frugalite = report.frugalite && { ...report.frugalite, donnees_envoyees_hors_machine: scrub(report.frugalite.donnees_envoyees_hors_machine) };
+  return { ...report, ai: publicStatus(report.ai), runs, ...(frugalite && { frugalite }) };
+}
+
+/** Événement SSE sans adresses internes. */
+export function publicEvent(e) {
+  if (!isPublic()) return e;
+  if (e.type === "done") return { ...e, report: publicReport(e.report) };
+  if (e.type === "agent_done") return publicRun(e);
+  if (e.type === "error") return { ...e, message: scrub(e.message) };
+  return e;
+}
+
+/** Fiche Surfrider : seul le bloc « run » peut porter des adresses. */
+export function publicFiche(r) {
+  if (!isPublic() || !r) return r;
+  return { ...r, run: publicRun(r.run) };
+}

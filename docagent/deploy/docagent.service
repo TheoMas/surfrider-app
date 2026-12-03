@@ -1,0 +1,28 @@
+# Service systemd de DocAgent : redémarre seul après un plantage ou un redémarrage du serveur.
+# Installé par `deploy/deploy.sh --install` (qui remplace __USER__, __DIR__ et __NODE__).
+# Journal : journalctl -u docagent -f
+[Unit]
+Description=DocAgent (Nuit de l'Info) - LLM locaux via Tailscale
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__NODE__ --env-file=__DIR__/.env src/server.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+# Durcissement : le service n'écrit nulle part (tout est en mémoire).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

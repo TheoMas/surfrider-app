@@ -1,0 +1,120 @@
+// Protection du site public : débit par IP, requêtes simultanées, plafond global,
+// jeton d'administration, masquage des adresses internes, erreurs propres.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { fakeLLM } from "./helpers/fake-llm.js";
+
+let fake, server, base, guardMod;
+
+before(async () => {
+  fake = await fakeLLM({ model: "m" });
+  fake.mode = "trickle"; // machine lente : une analyse occupe sa place quelques secondes
+  fake.trickleMs = 3000;
+  Object.assign(process.env, {
+    DOCAGENT_QUIET: "1",
+    DOCAGENT_PUBLIC: "1",
+    DOCAGENT_ADMIN_TOKEN: "jeton-de-test",
+    DOCAGENT_RATE_SURF: "2/1m",
+    DOCAGENT_MAX_ANALYSES: "2",
+    OLLAMA_URL: `pc=${fake.url}=m`,
+  });
+  delete process.env.DOCAGENT_OFFLINE; // il faut de vrais appels (lents) au faux modèle
+  const { app } = await import("../src/server.js");
+  guardMod = await import("../src/guard.js");
+  await new Promise((ok) => (server = app.listen(0, "127.0.0.1", ok)));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => { server.close(); server.closeAllConnections(); fake.close(); });
+
+const post = (path, body, { ip, headers = {}, signal } = {}) =>
+  fetch(base + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(ip && { "X-Forwarded-For": ip }), ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+    signal,
+  });
+
+/** Lance une analyse en flux et la garde ouverte : renvoie de quoi l'interrompre. */
+async function analyseOuverte(ip) {
+  const ctrl = new AbortController();
+  const res = await post("/api/analyze", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip, signal: ctrl.signal });
+  return { res, stop: () => ctrl.abort() };
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("parseRate lit « 10/15m », « 2/1m », « 5/s » et retombe sur la valeur par défaut", () => {
+  assert.deepEqual(guardMod.parseRate("10/15m"), { max: 10, windowMs: 900_000 });
+  assert.deepEqual(guardMod.parseRate("5/s"), { max: 5, windowMs: 1000 });
+  assert.deepEqual(guardMod.parseRate("n'importe quoi", "3/1h"), { max: 3, windowMs: 3_600_000 });
+});
+
+test("débit : au-delà de la limite par IP → 429 avec Retry-After, les autres IP passent", async () => {
+  fake.mode = "ok";
+  for (let i = 0; i < 2; i++) assert.equal((await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" })).status, 200);
+  const r = await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.1" });
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get("retry-after")) > 0);
+  assert.match((await r.json()).error, /Trop de demandes/);
+  assert.equal((await post("/api/surf/session", { text: "surf hier" }, { ip: "203.0.113.2" })).status, 200);
+  fake.mode = "trickle";
+});
+
+test("une seule analyse à la fois par IP ; la place se libère quand le client part", async () => {
+  const a = await analyseOuverte("198.51.100.1");
+  assert.equal(a.res.status, 200);
+  const b = await post("/api/analyze", { text: "autre" }, { ip: "198.51.100.1" });
+  assert.equal(b.status, 429);
+  assert.match((await b.json()).error, /déjà en cours/);
+  a.stop();
+  await pause(100);
+  const c = await analyseOuverte("198.51.100.1");
+  assert.equal(c.res.status, 200);
+  c.stop();
+  await pause(100);
+});
+
+test("plafond global : au-delà de DOCAGENT_MAX_ANALYSES → 503, puis ça repart", async () => {
+  const a = await analyseOuverte("192.0.2.1");
+  const b = await analyseOuverte("192.0.2.2");
+  const c = await post("/api/analyze", { text: "x" }, { ip: "192.0.2.3" });
+  assert.equal(c.status, 503);
+  assert.match((await c.json()).error, /occupés/);
+  a.stop(); b.stop();
+  await pause(100);
+  const d = await analyseOuverte("192.0.2.3");
+  assert.equal(d.res.status, 200);
+  d.stop();
+  await pause(100);
+});
+
+test("en public, /api/status ne montre ni URL ni IP des machines", async () => {
+  const body = await (await fetch(`${base}/api/status`)).text();
+  assert.ok(body.includes('"pc"'), "le nom de la machine reste visible");
+  assert.doesNotMatch(body, /https?:\/\/|127\.0\.0\.1/);
+});
+
+test("le rapport d'analyse ne contient pas d'adresse interne", async () => {
+  fake.mode = "ok";
+  const r = await post("/api/analyze?format=json", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip: "192.0.2.50" });
+  const body = await r.text();
+  fake.mode = "trickle";
+  assert.equal(r.status, 200);
+  assert.match(body, /"served_by"/);
+  assert.doesNotMatch(body, /127\.0\.0\.1|"hosts"/);
+});
+
+test("/api/ai/reset : 403 sans jeton, 200 avec le bon jeton", async () => {
+  assert.equal((await post("/api/ai/reset", {})).status, 403);
+  assert.equal((await post("/api/ai/reset", {}, { headers: { "X-DocAgent-Admin": "mauvais-jeton" } })).status, 403);
+  assert.equal((await post("/api/ai/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } })).status, 200);
+});
+
+test("corps trop gros → 413 et JSON invalide → 400, en JSON propre", async () => {
+  const gros = await post("/api/surf/session", { text: "x".repeat(300_000) }, { ip: "192.0.2.60" });
+  assert.equal(gros.status, 413);
+  assert.match((await gros.json()).error, /volumineux/);
+  const casse = await post("/api/surf/session", "{pas du json", { ip: "192.0.2.61" });
+  assert.equal(casse.status, 400);
+  assert.deepEqual(Object.keys(await casse.json()), ["error"]);
+});

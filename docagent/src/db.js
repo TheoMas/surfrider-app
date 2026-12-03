@@ -1,0 +1,223 @@
+// Base SQLite des fiches de session (node:sqlite, intégré à Node 24, sans dépendance).
+// Une seule source pour le web, curl, le MCP et le rapport. Aucun modèle d'IA ici :
+// tout répond vite, même quand terminator est éteint.
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SCHEMA = fs.readFileSync(path.join(here, "schema.sql"), "utf8");
+const SEED = path.join(here, "..", "seed", "spots.json");
+
+const json = (v) => (v === undefined || v === null ? null : JSON.stringify(v));
+const parse = (v, def = null) => { try { return v ? JSON.parse(v) : def; } catch { return def; } };
+
+/** Distance à vol d'oiseau en km (formule de haversine). */
+export function distanceKm(lat1, lon1, lat2, lon2) {
+  const r = (d) => (d * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+/**
+ * Fiche telle qu'on peut la montrer à n'importe qui : LE seul sérialiseur public (web, curl, MCP).
+ * appareil_id (clé d'accès à « mes sessions » et aux symptômes) et client_uuid ne sortent jamais.
+ * Les symptômes ne sont pas dans la table sessions : ils ne peuvent pas fuiter par ici.
+ */
+export function ficheItemPublic(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    pseudo: row.pseudo,
+    spot_id: row.spot_id,
+    ...(row.spot_nom !== undefined && { spot_nom: row.spot_nom, ville: row.spot_ville }),
+    date: row.date,
+    heure_debut: row.heure_debut,
+    heure_fin: row.heure_fin,
+    duree_min: row.duree_min,
+    discipline: row.discipline,
+    frequentation: {
+      baigneurs: row.baigneurs, pratiquants: row.pratiquants,
+      bateaux_peche: row.bateaux_peche, bateaux_loisir: row.bateaux_loisir, bateaux_voile: row.bateaux_voile,
+    },
+    produits: parse(row.produits, []),
+    pollution: parse(row.pollution, {}),
+    commentaire: row.commentaire,
+    conditions: parse(row.conditions),
+    source: row.source,
+    statut: row.statut,
+    cree_le: row.cree_le,
+  };
+}
+
+const SELECT_SESSION = `SELECT s.*, sp.nom AS spot_nom, sp.ville AS spot_ville FROM sessions s JOIN spots sp ON sp.id = s.spot_id`;
+
+export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "data", "fiches.db")) {
+  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(SCHEMA);
+  seedSpots(db);
+
+  const tx = (fn) => {
+    db.exec("BEGIN IMMEDIATE");
+    try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
+  };
+
+  const api = {
+    db,
+    close: () => db.close(),
+
+    spotExiste: (id) => !!db.prepare("SELECT 1 FROM spots WHERE id = ?").get(id),
+
+    /** Spots, triés par distance si une position est donnée. */
+    listSpots({ lat, lon } = {}) {
+      const mois = new Date().toISOString().slice(0, 7);
+      const rows = db.prepare(`
+        SELECT sp.*, c.donnees AS cond, c.recu_le AS cond_recu_le,
+          (SELECT COUNT(*) FROM sessions s WHERE s.spot_id = sp.id AND substr(s.date, 1, 7) = ?) AS sessions_du_mois
+        FROM spots sp LEFT JOIN conditions_cache c ON c.spot_id = sp.id ORDER BY sp.lat`).all(mois);
+      const hasPos = Number.isFinite(lat) && Number.isFinite(lon);
+      const out = rows.map((r) => ({
+        id: r.id, nom: r.nom, ville: r.ville, lat: r.lat, lon: r.lon, qualite_officielle: r.qualite_officielle,
+        conditions: r.cond ? { ...parse(r.cond), recu_le: r.cond_recu_le } : null,
+        sessions_du_mois: r.sessions_du_mois,
+        ...(hasPos && { distance_km: Math.round(distanceKm(lat, lon, r.lat, r.lon) * 10) / 10 }),
+      }));
+      return hasPos ? out.sort((a, b) => a.distance_km - b.distance_km) : out;
+    },
+
+    /** Un spot, ses conditions en cache et ses dernières sessions. */
+    getSpot(id, { limit = 10 } = {}) {
+      const r = db.prepare(`SELECT sp.*, c.donnees AS cond, c.recu_le AS cond_recu_le FROM spots sp LEFT JOIN conditions_cache c ON c.spot_id = sp.id WHERE sp.id = ?`).get(id);
+      if (!r) return null;
+      const sessions = api.listSessions({ spot: id, limit });
+      const signalements = { dechets: 0, eau_trouble: 0, odeur: 0, mousse_ou_irisation: 0 };
+      for (const s of sessions) for (const k of Object.keys(signalements)) if (s.pollution?.[k]) signalements[k]++;
+      return {
+        id: r.id, nom: r.nom, ville: r.ville, lat: r.lat, lon: r.lon,
+        site_officiel: r.site_officiel, qualite_officielle: r.qualite_officielle,
+        conditions: r.cond ? { ...parse(r.cond), recu_le: r.cond_recu_le } : null,
+        pollution_signalee: signalements,
+        dernieres_sessions: sessions,
+      };
+    },
+
+    /** Dernières sessions (publiques), éventuellement d'un spot ou d'un appareil. */
+    listSessions({ spot, limit = 20, appareil } = {}) {
+      const where = [], args = [];
+      if (spot) { where.push("s.spot_id = ?"); args.push(spot); }
+      if (appareil) { where.push("s.appareil_id = ?"); args.push(appareil); }
+      const n = Math.min(Math.max(Number(limit) || 20, 1), 200);
+      return db.prepare(`${SELECT_SESSION} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY s.date DESC, s.cree_le DESC LIMIT ${n}`)
+        .all(...args).map(ficheItemPublic);
+    },
+
+    getSession: (id) => ficheItemPublic(db.prepare(`${SELECT_SESSION} WHERE s.id = ?`).get(id)),
+
+    /**
+     * Crée une fiche. Idempotente par client_uuid : rejouer l'envoi (file hors ligne) renvoie la même
+     * fiche sans doublon. Les entrées sont déjà validées (zod) par l'appelant.
+     */
+    createSession(input, { source, statut }) {
+      return tx(() => {
+        if (input.client_uuid) {
+          const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
+          if (prev) return { session: api.getSession(prev.id), cree: false };
+        }
+        const id = randomUUID();
+        const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
+        const f = input.frequentation ?? {};
+        db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
+            discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
+            conditions, source, statut)
+          VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
+            $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
+            $conditions, $source, $statut)`).run({
+          id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
+          spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
+          duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
+          baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
+          bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
+          produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
+          conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
+          source, statut,
+        });
+        return { session: api.getSession(id), cree: true };
+      });
+    },
+
+    /** Vrai si cet appareil a créé cette session (comparaison en temps constant). */
+    estCreateur(sessionId, appareil) {
+      const r = db.prepare("SELECT appareil_id FROM sessions WHERE id = ?").get(sessionId);
+      if (!r?.appareil_id || !appareil) return false;
+      const a = Buffer.from(r.appareil_id), b = Buffer.from(String(appareil));
+      return a.length === b.length && timingSafeEqual(a, b);
+    },
+
+    /** Symptômes (RGPD art. 9) : table séparée, consentement horodaté. Remplace une déclaration précédente. */
+    declarerSymptomes(sessionId, { otite = false, gastro = false, irritation = false, autre = null }) {
+      db.prepare(`INSERT INTO symptomes (session_id, consentement_le, otite, gastro, irritation, autre)
+          VALUES (?, datetime('now'), ?, ?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET consentement_le = excluded.consentement_le, otite = excluded.otite,
+          gastro = excluded.gastro, irritation = excluded.irritation, autre = excluded.autre, declare_le = datetime('now')`)
+        .run(sessionId, +otite, +gastro, +irritation, autre);
+    },
+
+    /** Agrégats pour le tableau de bord : jamais de donnée individuelle, jamais de symptôme. */
+    stats() {
+      const total = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(duree_min), 0) AS minutes,
+          SUM(statut = 'non_verifiee') AS non_verifiees FROM sessions`).get();
+      const parSpot = db.prepare(`SELECT sp.id, sp.nom, sp.ville, COUNT(s.id) AS sessions, COALESCE(SUM(s.duree_min), 0) AS minutes,
+          SUM(json_extract(s.pollution, '$.dechets') = 1) AS dechets,
+          SUM(json_extract(s.pollution, '$.eau_trouble') = 1) AS eau_trouble,
+          SUM(json_extract(s.pollution, '$.odeur') = 1) AS odeur,
+          SUM(json_extract(s.pollution, '$.mousse_ou_irisation') = 1) AS mousse_ou_irisation
+        FROM spots sp JOIN sessions s ON s.spot_id = sp.id GROUP BY sp.id ORDER BY sessions DESC`).all();
+      const parMois = db.prepare(`SELECT substr(date, 1, 7) AS mois, COUNT(*) AS sessions, COALESCE(SUM(duree_min), 0) AS minutes
+        FROM sessions GROUP BY mois ORDER BY mois`).all();
+      const num = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "bigint" ? Number(v) : v ?? 0]));
+      return {
+        sessions: total.n, heures_dans_l_eau: Math.round((total.minutes / 60) * 10) / 10, non_verifiees: Number(total.non_verifiees ?? 0),
+        par_spot: parSpot.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
+        par_mois: parMois.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
+      };
+    },
+
+    /** Lignes de l'export Surfrider (admin) : symptômes inclus, fiches non vérifiées exclues par défaut. */
+    exportRows({ inclureNonVerifiees = false } = {}) {
+      return db.prepare(`SELECT s.id, s.date, s.heure_debut, s.heure_fin, s.duree_min, s.spot_id, sp.nom AS spot, sp.ville, s.pseudo,
+          s.discipline, s.baigneurs, s.pratiquants, s.bateaux_peche, s.bateaux_loisir, s.bateaux_voile, s.produits, s.pollution,
+          s.commentaire, s.source, s.statut, s.cree_le,
+          sy.otite, sy.gastro, sy.irritation, sy.autre AS symptome_autre, sy.consentement_le
+        FROM sessions s JOIN spots sp ON sp.id = s.spot_id LEFT JOIN symptomes sy ON sy.session_id = s.id
+        ${inclureNonVerifiees ? "" : "WHERE s.statut = 'verifiee'"} ORDER BY s.date, s.cree_le`).all();
+    },
+  };
+  return api;
+}
+
+function seedSpots(db) {
+  if (!fs.existsSync(SEED)) return;
+  const { spots } = JSON.parse(fs.readFileSync(SEED, "utf8"));
+  const up = db.prepare(`INSERT INTO spots (id, nom, ville, lat, lon, site_officiel, qualite_officielle)
+      VALUES ($id, $nom, $ville, $lat, $lon, $site_officiel, $qualite_officielle)
+    ON CONFLICT(id) DO UPDATE SET nom = excluded.nom, ville = excluded.ville, lat = excluded.lat, lon = excluded.lon,
+      site_officiel = excluded.site_officiel, qualite_officielle = excluded.qualite_officielle`);
+  for (const s of spots) up.run({ site_officiel: null, qualite_officielle: null, ...s });
+}
+
+/** CSV (séparateur « ; », guillemets échappés) pour l'export Surfrider, lisible dans Excel/LibreOffice. */
+export function toCSV(rows) {
+  if (!rows.length) return "";
+  const cols = Object.keys(rows[0]);
+  const esc = (v) => {
+    if (v === null || v === undefined) return "";
+    const s = String(v);
+    // Protection contre l'injection de formules dans un tableur.
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  return [cols.join(";"), ...rows.map((r) => cols.map((c) => esc(r[c])).join(";"))].join("\n") + "\n";
+}
