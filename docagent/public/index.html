@@ -113,6 +113,9 @@
     .depot .formats { font-size: 14px; color: var(--color-text-muted); }
     .depot .etat { min-height: 1.6em; font-weight: 700; }
     .depot .etat.erreur { color: var(--color-bad); }
+    .alerte { margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-bad); border-left-width: 4px;
+      border-radius: var(--radius-btn); color: var(--color-bad); background: var(--color-bg-soft); font-weight: 600; }
+    .alerte[hidden] { display: none; }
     .depot input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
     .texte label { display: block; font-weight: 700; margin-bottom: var(--space-2); }
     .texte .aide { font-size: 14px; color: var(--color-text-muted); margin: 0 0 var(--space-2); }
@@ -216,6 +219,7 @@
             <button class="ghost" type="button" data-sample="intox">Exemple : article douteux</button>
           </div>
           <doc-agent target="#doc" id="agent"></doc-agent>
+          <p class="alerte" id="alerte" role="alert" hidden></p>
         </div>
       </div>
     </div>
@@ -362,6 +366,29 @@ Partagez avant que cet article soit supprimé !`,
   });
   agent.addEventListener("docagent:done", () => { clearInterval(tic); majVerification(); majCout(true); });
   agent.addEventListener("docagent:erreur", () => clearInterval(tic));
+
+  // Refus (limites, modèles occupés, fichier refusé) : message visible + compte à rebours si le serveur donne un délai.
+  const alerte = $("#alerte");
+  let rebours = null;
+  agent.addEventListener("docagent:start", () => { clearInterval(rebours); alerte.hidden = true; alerte.textContent = ""; });
+  agent.addEventListener("docagent:refus", (e) => {
+    const { message, status, retryAfter } = e.detail;
+    for (const k of Object.keys(runs)) delete runs[k];
+    liste.querySelectorAll("li").forEach((li) => majAgent(li.dataset.agent, "attente"));
+    $("#cout").textContent = "Analyse non lancée.";
+    const titre = status === 429 ? "Limite atteinte" : status === 503 ? "Modèles occupés" : "Analyse impossible";
+    alerte.hidden = false;
+    clearInterval(rebours);
+    if (!retryAfter) { alerte.textContent = `${titre} : ${message}`; return; }
+    const fin = Date.now() + retryAfter * 1000;
+    const maj = () => {
+      const s = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
+      alerte.textContent = s > 0 ? `${titre} : ${message} (nouvel essai possible dans ${s} s)` : `${titre} : vous pouvez relancer l'analyse.`;
+      if (!s) clearInterval(rebours);
+    };
+    maj();
+    rebours = setInterval(maj, 1000);
+  });
 
   // Dépôt de fichier : glisser-déposer ou bouton (clavier). L'analyse part aussitôt.
   const depot = $("#depot"), input = $("#fichier"), etat = $("#etat-depot");

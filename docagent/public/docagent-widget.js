@@ -132,7 +132,12 @@ class DocAgentElement extends HTMLElement {
     this.emit("docagent:start");
     try {
       const res = await fetch(url, init);
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      if (!res.ok) {
+        const err = new Error((await res.json().catch(() => ({}))).error || `Erreur ${res.status} : ${res.statusText}`);
+        err.status = res.status;
+        err.retryAfter = Number(res.headers.get("Retry-After")) || null;
+        throw err;
+      }
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
       for (;;) {
@@ -148,7 +153,9 @@ class DocAgentElement extends HTMLElement {
       }
     } catch (e) {
       this.$(".panel").innerHTML = `<div class="body" role="alert">${esc(e.message)}</div>`;
+      this.announce(e.message);
       this.emit("docagent:erreur", e.message);
+      this.emit("docagent:refus", { message: e.message, status: e.status ?? null, retryAfter: e.retryAfter ?? null });
     } finally {
       this.$(".launch").disabled = false;
     }

@@ -115,7 +115,7 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
     if (slot.error) {
       res.set("Retry-After", String(retryAfterBusyS));
       return slot.error === "ip"
-        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.`)
+        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours : attends qu'elle se termine, puis réessaie dans ${humanDelay(retryAfterBusyS)}.`)
         : refus(req, res, 503, `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.`);
     }
     res.on("close", slot.release);
