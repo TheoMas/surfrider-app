@@ -1,0 +1,10 @@
+# Contexte de build à la racine (image web) : on n'envoie ni dépendances, ni builds, ni secrets.
+**/node_modules
+**/.next
+.git
+**/.env
+**/.env.*
+docagent/data
+docagent/bench/results
+**/*.log
+**/.impeccable

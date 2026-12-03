@@ -11,3 +11,5 @@ data/
 .DS_Store
 docagent/bench/results/
 docagent/.impeccable/
+
+.impeccable/

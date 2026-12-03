@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/*
+ * Tokens du design system « Surfrider Foundation Europe ».
+ * ⚠️ VALEURS PROVISOIRES : à remplacer par les tokens du design system (claude.ai) dès qu'on y a accès.
+ * Les composants n'utilisent QUE ces variables (via les classes Tailwind ci-dessous), jamais une
+ * couleur en dur : remplacer les valeurs ici suffit à habiller toute l'appli.
+ */
+:root,
+[data-theme="clair"] {
+  --surf-fond: #ffffff;
+  --surf-surface: #f4f6f8;
+  --surf-texte: #14181f;
+  --surf-texte-doux: #5b6573;
+  --surf-ligne: #dde2e8;
+  --surf-accent: #0b5cad;
+  --surf-accent-texte: #ffffff;
+  --surf-alerte: #b3261e;
+  --surf-ok: #1e7a46;
+  --surf-rayon: 12px;
+  --surf-police: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+[data-theme="sombre"] {
+  --surf-fond: #0e1116;
+  --surf-surface: #171b22;
+  --surf-texte: #eef1f5;
+  --surf-texte-doux: #9aa4b2;
+  --surf-ligne: #2a313b;
+  --surf-accent: #5aa2ec;
+  --surf-accent-texte: #0e1116;
+  --surf-alerte: #f2a19b;
+  --surf-ok: #79d29d;
+}
+
+@theme inline {
+  --color-fond: var(--surf-fond);
+  --color-surface: var(--surf-surface);
+  --color-texte: var(--surf-texte);
+  --color-texte-doux: var(--surf-texte-doux);
+  --color-ligne: var(--surf-ligne);
+  --color-accent: var(--surf-accent);
+  --color-accent-texte: var(--surf-accent-texte);
+  --color-alerte: var(--surf-alerte);
+  --color-ok: var(--surf-ok);
+  --radius-surf: var(--surf-rayon);
+  --font-sans: var(--surf-police);
+}
+
+body {
+  background: var(--surf-fond);
+  color: var(--surf-texte);
+  font-family: var(--surf-police);
+}
