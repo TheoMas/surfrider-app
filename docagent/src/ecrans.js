@@ -487,7 +487,8 @@ export function ecranVerdict(ctx, report) {
     const lignes = [
       `${c(couleurScore(f.score_global), c("gras", `${f.score_global}/100${inc}`))}  ${c("gras", nettoyer(f.verdict))}`,
       "",
-      ...(f.criteres ?? []).map((k) => `${coupe(nettoyer(k.nom), 40)} ${c("cyan", coupe(barre(k.score, 10, 20) || "·", 20))} ${coupe(`${k.score}/10`, 5, { droite: true })}${k.ecart >= 3 ? c("jaune", " ≠") : ""}`),
+      // Note moyenne de deux avis : souvent une demie (4,5) ; virgule française, jamais coupée.
+      ...(f.criteres ?? []).map((k) => `${coupe(nettoyer(k.nom), 38)} ${c("cyan", coupe(barre(k.score, 10, 20) || "·", 20))} ${coupe(`${nombre(k.score, Number.isInteger(k.score) ? 0 : 1)}/10`, 7, { droite: true })}${k.ecart >= 3 ? c("jaune", " ≠") : ""}`),
       ...(f.avis_independants === 2 ? ["", c("dim", "Deux avis indépendants ; ≠ : les deux modèles divergent sur ce critère.")] : []),
     ];
     out.push(...cadre(ctx, "Fiabilité", lignes));

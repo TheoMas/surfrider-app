@@ -362,6 +362,16 @@ test("marées : prochaine pleine et basse mer lues sur la hauteur d'eau horaire"
 
 // ───────────────────────── Rendu ─────────────────────────
 
+test("verdict : une note moyenne (4,5/10) s'affiche entière, à la française", () => {
+  const ctx = E.contexte({ plain: true, site: SITE });
+  const report = { results: { fiabilite: { score_global: 41, incertitude_points: 6, verdict: "à vérifier", avis_independants: 2,
+    criteres: [{ nom: "Chiffres précis et contextualisés", score: 4.5, ecart: 3 }, { nom: "Sources citées et vérifiables", score: 0 }] } }, runs: {} };
+  const t = E.ecranVerdict(ctx, report);
+  assert.match(t, /4,5\/10 ≠/);
+  assert.match(t, / 0\/10/);
+  assert.deepEqual(tropLongues(t), []);
+});
+
 test("rendu : largeur des caractères larges, coupe, nettoyage, cardinaux, durées", () => {
   assert.equal(E.largeur("été"), 3);
   assert.equal(E.largeur("海浪"), 4);
