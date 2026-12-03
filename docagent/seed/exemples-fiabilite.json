@@ -1,0 +1,23 @@
+{
+  "_note": "Les 3 exemples préparés de la page /verifier (Info ou intox), à charger en un clic. « attendu » est le verdict visé pour la démo, pas une consigne au modèle : il n'est jamais envoyé à /api/ia/fiabilite.",
+  "exemples": [
+    {
+      "id": "classement-officiel",
+      "titre": "Le classement officiel des eaux de baignade",
+      "attendu": "plutôt fiable",
+      "texte": "Selon la directive européenne 2006/7/CE, chaque site de baignade surveillé est classé en qualité excellente, bonne, suffisante ou insuffisante. Le classement s'appuie sur les prélèvements d'Escherichia coli et d'entérocoques intestinaux réalisés pendant la saison balnéaire, sur les quatre dernières saisons. Pour la France, les résultats sont publiés chaque année sur data.gouv.fr, dans le jeu de données « Qualité des sites de baignade »."
+    },
+    {
+      "id": "plages-contaminees",
+      "titre": "« Toutes les plages contaminées »",
+      "attendu": "douteux",
+      "texte": "URGENT !!! Une étude secrète PROUVE que 100 % des plages basques sont contaminées toute l'année. Les autorités cachent la vérité depuis toujours et personne n'en parle. C'est un SCANDALE : partagez avant que ce message soit supprimé !"
+    },
+    {
+      "id": "pluie-et-pollution",
+      "titre": "Surfer après de fortes pluies",
+      "attendu": "à vérifier",
+      "texte": "Après de fortes pluies, l'eau près des embouchures et des déversoirs est souvent plus polluée, parce que les réseaux d'eaux usées et pluviales débordent vers la mer. Il vaudrait mieux attendre deux ou trois jours avant de retourner surfer sur ces spots."
+    }
+  ]
+}

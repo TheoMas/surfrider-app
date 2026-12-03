@@ -1,0 +1,151 @@
+// Routes IA de la piste de Gaëtan : /api/ia/fiabilite, /api/ia/rapport, /api/ia/chat.
+// Sans modèle (DOCAGENT_OFFLINE=1) : chacune doit quand même répondre (heuristiques, gabarit).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { modificationsApplicables } from "../src/assistant.js";
+
+let server, base, db;
+
+before(async () => {
+  Object.assign(process.env, {
+    DOCAGENT_QUIET: "1",
+    DOCAGENT_OFFLINE: "1",
+    DOCAGENT_DB: ":memory:",
+    DOCAGENT_PUBLIC: "1",
+    DOCAGENT_ADMIN_TOKEN: "jeton-admin-de-test",
+    DOCAGENT_INTERNAL_TOKEN: "jeton-interne-de-test",
+    DOCAGENT_MCP_TOKEN: "jeton-mcp-de-test",
+    DOCAGENT_RATE_LIGHT: "200/1m",
+    DOCAGENT_RATE_ANALYZE: "3/1m",
+    DOCAGENT_TRUST_PROXY: "1",
+  });
+  const mod = await import("../src/server.js");
+  db = mod.db;
+  await new Promise((ok) => (server = mod.app.listen(0, "127.0.0.1", ok)));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => { server.close(); server.closeAllConnections(); });
+
+let n = 0;
+const ip = () => `198.20.${Math.floor(++n / 250)}.${n % 250}`;
+const post = (path, body, { from = ip() } = {}) => fetch(base + path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Forwarded-For": from },
+  body: typeof body === "string" ? body : JSON.stringify(body),
+});
+
+// ───────────────────────── Info ou intox ─────────────────────────
+
+test("fiabilite : score, verdict, critères et incertitude, exportable avec son bilan de frugalité", async () => {
+  assert.equal((await post("/api/ia/fiabilite", { text: "  " })).status, 400);
+  const r = await post("/api/ia/fiabilite", { text: "Selon une étude de 2024 publiée par l'Ifremer, 12 % des prélèvements dépassaient le seuil." });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(typeof j.fiabilite.score_global, "number");
+  assert.ok(j.fiabilite.verdict);
+  assert.ok(j.fiabilite.criteres.length >= 4);
+  assert.ok(Array.isArray(j.fiabilite.incertitudes));
+  assert.equal(j.run.mode, "dégradé");
+  assert.ok(!JSON.stringify(j).includes("hosts"), "pas d'adresse de machine en public");
+  const exp = await fetch(`${base}/api/ia/reports/${j.id}/export?format=json`, { headers: { "X-Forwarded-For": ip() } });
+  assert.equal(exp.status, 200);
+  assert.ok((await exp.json()).frugalite);
+});
+
+test("les 3 exemples préparés de /verifier donnent chacun un verdict, une explication et une incertitude", async () => {
+  const { exemples } = JSON.parse(fs.readFileSync(new URL("../seed/exemples-fiabilite.json", import.meta.url), "utf8"));
+  assert.equal(exemples.length, 3);
+  for (const e of exemples) {
+    const j = await (await post("/api/ia/fiabilite", { text: e.texte })).json();
+    assert.ok(j.fiabilite.verdict, e.id);
+    assert.ok(j.fiabilite.criteres.every((c) => c.justification), e.id);
+    assert.ok(j.fiabilite.incertitudes.length, e.id);
+  }
+});
+
+test("fiabilite partage la limite des modèles (DOCAGENT_RATE_ANALYZE) : 429 au-delà", async () => {
+  const from = ip();
+  for (let i = 0; i < 3; i++) assert.equal((await post("/api/ia/fiabilite", { text: "Un texte à vérifier, assez long." }, { from })).status, 200);
+  assert.equal((await post("/api/ia/fiabilite", { text: "Un texte à vérifier, assez long." }, { from })).status, 429);
+});
+
+// ───────────────────────── Rapport Surfrider ─────────────────────────
+
+test("rapport : chiffres des fiches vérifiées seulement, sans symptôme ni texte libre, export Markdown", async () => {
+  const appareil = "appareil_rapport_0123456789";
+  const ok = (f) => db.createSession({ appareil_id: appareil, ...f }, { source: "web", statut: "verifiee" }).session;
+  const a = ok({ spot_id: "anglet-les-cavaliers", date: "2026-11-10", duree_min: 90, pollution: { dechets: true, eau_trouble: true }, produits: ["creme_solaire"], commentaire: "SECRET-COMMENTAIRE" });
+  ok({ spot_id: "anglet-les-cavaliers", date: "2026-11-20", duree_min: 60, pollution: { dechets: true } });
+  ok({ spot_id: "biarritz-grande-plage", date: "2026-10-05", duree_min: 30 });
+  db.createSession({ spot_id: "anglet-les-cavaliers", date: "2026-11-15", duree_min: 600 }, { source: "curl", statut: "non_verifiee" });
+  db.declarerSymptomes(a.id, { otite: true, autre: "SECRET-SANTE" });
+
+  const r = await post("/api/ia/rapport", { du: "2026-11-01", au: "2026-11-30" });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.chiffres.sessions, 2, "la fiche curl non vérifiée est exclue, octobre aussi");
+  assert.equal(j.chiffres.heures_dans_l_eau, 2.5);
+  assert.equal(j.chiffres.pollution.dechets, 2);
+  assert.equal(j.chiffres.par_spot[0].id, "anglet-les-cavaliers");
+  assert.ok(j.titre && j.resume && j.constats.length && j.recommandations.length);
+  assert.equal(j.run.mode, "dégradé");
+  const brut = JSON.stringify(j);
+  assert.ok(!/SECRET|otite|appareil/.test(brut), "ni symptôme, ni commentaire, ni identifiant d'appareil");
+
+  const md = await post("/api/ia/rapport?format=md", { spots: ["anglet-les-cavaliers"] });
+  assert.equal(md.status, 200);
+  assert.match(md.headers.get("content-type"), /text\/markdown/);
+  assert.match(md.headers.get("content-disposition"), /attachment/);
+  const texte = await md.text();
+  assert.match(texte, /^# /);
+  assert.match(texte, /\| Les Cavaliers \| Anglet \| 2 \|/);
+});
+
+test("rapport : période vide → rapport par gabarit ; demandes invalides → 400", async () => {
+  const vide = await (await post("/api/ia/rapport", { du: "2020-01-01", au: "2020-01-31" })).json();
+  assert.equal(vide.chiffres.sessions, 0);
+  assert.equal(vide.run.mode, "gabarit");
+  assert.equal((await post("/api/ia/rapport", { du: "2026-12-01", au: "2026-11-01" })).status, 400);
+  assert.equal((await post("/api/ia/rapport", { spots: ["nulle-part"] })).status, 400);
+  assert.equal((await post("/api/ia/rapport", { du: "hier" })).status, 400);
+  assert.equal((await post("/api/ia/rapport", { inclure: "symptomes" })).status, 400, "champ inconnu refusé");
+});
+
+// ───────────────────────── Assistant (chat) ─────────────────────────
+
+test("chat : propose des modifications avant/après sans rien appliquer, même sans modèle", async () => {
+  const document = "Le le rapport de la plage est pret.  Il manque les chiffres.";
+  const r = await post("/api/ia/chat", { document, demande: "Corrige les fautes." });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.run.mode, "dégradé");
+  assert.ok(j.reponse);
+  assert.ok(j.modifications.length >= 1);
+  for (const m of j.modifications) {
+    assert.ok(document.includes(m.avant), "« avant » est un extrait exact du document");
+    assert.notEqual(m.avant, m.apres);
+    assert.ok(m.raison);
+  }
+  assert.ok(!("document" in j), "le serveur ne renvoie pas de document modifié");
+});
+
+test("chat : validation stricte de la demande", async () => {
+  assert.equal((await post("/api/ia/chat", { document: "", demande: "x" })).status, 400);
+  assert.equal((await post("/api/ia/chat", { document: "Texte.", demande: "" })).status, 400);
+  assert.equal((await post("/api/ia/chat", { document: "Texte.", demande: "x", appliquer: true })).status, 400);
+  assert.equal((await post("/api/ia/chat", { document: "x".repeat(60_001), demande: "x" })).status, 400);
+  assert.equal((await post("/api/ia/chat", { document: "Texte.", demande: "x", historique: [{ role: "systeme", texte: "x" }] })).status, 400);
+});
+
+test("modificationsApplicables écarte ce qui n'est pas dans le document, les doublons et les non-changements", () => {
+  const doc = "La plage est propre. Les surfeurs sont nombreux.";
+  const out = modificationsApplicables(doc, [
+    { avant: "La plage est propre.", apres: "La plage semble propre.", raison: "nuance" },
+    { avant: "texte inventé", apres: "autre", raison: "x" },
+    { avant: "La plage est propre.", apres: "Doublon.", raison: "x" },
+    { avant: "nombreux", apres: "nombreux", raison: "rien" },
+    { avant: "", apres: "vide", raison: "x" },
+  ]);
+  assert.deepEqual(out.map((m) => m.apres), ["La plage semble propre."]);
+});

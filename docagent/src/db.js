@@ -193,6 +193,63 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       };
     },
 
+    // ───────── Brouillons du MCP : preparer_session écrit, confirmer_session consomme (une seule fois) ─────────
+
+    /** Brouillon valable 10 min. La fiche est déjà validée (zod) par l'appelant. */
+    creerBrouillon(fiche) {
+      db.prepare("DELETE FROM brouillons_mcp WHERE expire_le < datetime('now', '-1 day')").run(); // ménage
+      const id = randomUUID();
+      db.prepare("INSERT INTO brouillons_mcp (id, fiche, expire_le) VALUES (?, ?, datetime('now', '+10 minutes'))").run(id, json(fiche));
+      return { id, expire_le: db.prepare("SELECT expire_le FROM brouillons_mcp WHERE id = ?").get(id).expire_le };
+    },
+
+    /**
+     * Marque le brouillon comme utilisé et renvoie sa fiche, en une seule requête : deux confirmations
+     * simultanées ne peuvent pas enregistrer deux fois. null s'il est inconnu, expiré ou déjà utilisé.
+     */
+    consommerBrouillon(id) {
+      const r = db.prepare(`UPDATE brouillons_mcp SET consomme = 1
+        WHERE id = ? AND consomme = 0 AND expire_le > datetime('now') RETURNING fiche`).get(String(id ?? ""));
+      return r ? parse(r.fiche) : null;
+    },
+
+    /**
+     * Chiffres du rapport Surfrider sur une période : fiches vérifiées seulement (comme l'export),
+     * jamais de symptôme ni de texte libre (rien qu'un modèle pourrait prendre pour une consigne).
+     */
+    bilanPeriode({ du, au, spots = [] } = {}) {
+      const where = ["s.statut = 'verifiee'"], args = [];
+      if (du) { where.push("s.date >= ?"); args.push(du); }
+      if (au) { where.push("s.date <= ?"); args.push(au); }
+      if (spots.length) { where.push(`s.spot_id IN (${spots.map(() => "?").join(", ")})`); args.push(...spots); }
+      const rows = db.prepare(`SELECT s.spot_id, sp.nom, sp.ville, sp.qualite_officielle, s.date, s.duree_min, s.produits, s.pollution
+        FROM sessions s JOIN spots sp ON sp.id = s.spot_id WHERE ${where.join(" AND ")} ORDER BY s.date`).all(...args);
+      const POLL = ["dechets", "eau_trouble", "odeur", "mousse_ou_irisation"];
+      const vide = () => Object.fromEntries(POLL.map((k) => [k, 0]));
+      const parSpot = new Map(), parMois = new Map(), produits = {}, pollution = vide();
+      let minutes = 0;
+      for (const r of rows) {
+        const p = parse(r.pollution, {}), mois = r.date.slice(0, 7);
+        const sp = parSpot.get(r.spot_id) ?? { id: r.spot_id, nom: r.nom, ville: r.ville, qualite_officielle: r.qualite_officielle, sessions: 0, minutes: 0, pollution: vide() };
+        const mo = parMois.get(mois) ?? { mois, sessions: 0, minutes: 0, signalements: 0 };
+        sp.sessions++; mo.sessions++;
+        sp.minutes += r.duree_min ?? 0; mo.minutes += r.duree_min ?? 0; minutes += r.duree_min ?? 0;
+        for (const k of POLL) if (p[k] === true) { sp.pollution[k]++; pollution[k]++; mo.signalements++; }
+        for (const k of parse(r.produits, [])) produits[k] = (produits[k] ?? 0) + 1;
+        parSpot.set(r.spot_id, sp); parMois.set(mois, mo);
+      }
+      const h = (m) => Math.round((m / 60) * 10) / 10;
+      return {
+        periode: { du: du ?? rows[0]?.date ?? null, au: au ?? rows.at(-1)?.date ?? null },
+        sessions: rows.length,
+        heures_dans_l_eau: h(minutes),
+        pollution,
+        produits,
+        par_spot: [...parSpot.values()].map(({ minutes: m, ...s }) => ({ ...s, heures: h(m) })).sort((a, b) => b.sessions - a.sessions),
+        par_mois: [...parMois.values()].map(({ minutes: m, ...s }) => ({ ...s, heures: h(m) })),
+      };
+    },
+
     /** Lignes de l'export Surfrider (admin) : symptômes inclus, fiches non vérifiées exclues par défaut. */
     exportRows({ inclureNonVerifiees = false } = {}) {
       return db.prepare(`SELECT s.id, s.date, s.heure_debut, s.heure_fin, s.duree_min, s.spot_id, sp.nom AS spot, sp.ville, s.pseudo,

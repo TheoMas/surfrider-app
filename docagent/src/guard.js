@@ -122,6 +122,15 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
     next();
   };
   mw.slots = slots;
+  /**
+   * Même compteur, hors middleware : pour une écriture qui n'est pas une requête HTTP à elle seule
+   * (outil MCP confirmer_session). Jamais d'exemption par le jeton interne : c'est une écriture.
+   * Renvoie null si c'est permis, sinon le message de refus.
+   */
+  mw.verifier = (ip) => {
+    const r = limiter.hit(ip || "inconnu");
+    return r.ok ? null : `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.`;
+  };
   return mw;
 }
 

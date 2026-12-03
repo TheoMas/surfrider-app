@@ -4,8 +4,12 @@
 //     POST /api/ia/analyze            { text, agents? } → flux SSE (progression des agents en direct)
 //     POST /api/ia/analyze?format=md  corps texte brut  → rapport Markdown
 //     POST /api/ia/surf/session       récit libre → brouillon de fiche + relances (n'enregistre rien)
+//     POST /api/ia/fiabilite          { text } → Info ou intox : score, critères, incertitude
+//     POST /api/ia/rapport            { du?, au?, spots? } → rapport Surfrider depuis les fiches (?format=md : export)
+//     POST /api/ia/chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
 //     GET  /api/ia/reports/:id/export?format=md|json
 //     GET  /api/ia/status · GET /api/ia/knowledge?q= · POST /api/ia/reset (jeton admin)
+//   /mcp                              serveur MCP HTTP (jeton bearer) → voir mcp-http.js
 // Les écrans texte de curl (terminal.js) passent avant la page de démo HTML.
 import express from "express";
 import path from "node:path";
@@ -20,6 +24,11 @@ import { openDb } from "./db.js";
 import { fichesRouter } from "./fiches.js";
 import { terminalRouter, estTerminal, horsTerminal } from "./terminal.js";
 import { demarrerConditions } from "./meteo.js";
+import { mcpHandler } from "./mcp-http.js";
+import { genererRapport, rapportMarkdown } from "./rapport.js";
+import { chatDocument, ChatInput } from "./assistant.js";
+import { z } from "zod";
+import { erreurs } from "./fiches.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -53,9 +62,14 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "256kb" }));
 app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
-const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl et /api/fiches
+const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl, /api/fiches et le MCP
+const analyser = guard(limits.analyze); // les modèles (analyse, fiabilité, rapport, chat) : même compteur, même plafond
+const remplir = guard(limits.surf); // récit → fiche (web et MCP)
 app.use(terminalRouter(db, { limiteGenerale, enregistrer })); // AVANT la page de démo : curl / doit recevoir du texte
 app.use(express.static(path.join(root, "public"), { cacheControl: false }));
+
+// MCP HTTP : jeton bearer, puis la même limite générale que l'API (curl et /mcp sont hors de /api).
+app.all("/mcp", limiteGenerale, mcpHandler({ db, kb, limites: { enregistrer, surf: remplir, analyser } }));
 
 app.use("/api", limiteGenerale);
 app.use("/api/fiches", fichesRouter(db, limits, { enregistrer }));
@@ -77,7 +91,7 @@ process.on("uncaughtException", (e) => console.error("[docagent] exception non g
 
 app.get("/api/ia/knowledge", (req, res) => res.json(kb.search(String(req.query.q || ""), 5)));
 
-app.post("/api/ia/analyze", guard(limits.analyze), async (req, res) => {
+app.post("/api/ia/analyze", analyser, async (req, res) => {
   const text = typeof req.body === "string" ? req.body : req.body?.text;
   if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
   if (text.length > MAX_CHARS) return res.status(413).json({ error: `Document trop long (max ${MAX_CHARS} caractères).` });
@@ -111,7 +125,7 @@ app.post("/api/ia/analyze", guard(limits.analyze), async (req, res) => {
 // Sujet Surfrider : récit libre d'une session → fiche structurée + questions de relance.
 //   POST /api/ia/surf/session { text, aujourdhui?, fichePrecedente? } — n'enregistre rien : le front affiche,
 //   l'utilisateur valide, puis POST /api/fiches/sessions.
-app.post("/api/ia/surf/session", guard(limits.surf), async (req, res) => {
+app.post("/api/ia/surf/session", remplir, async (req, res) => {
   const text = typeof req.body === "string" ? req.body : req.body?.text;
   if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
   if (text.length > 5000) return res.status(413).json({ error: "Récit trop long (max 5000 caractères)." });
@@ -119,6 +133,50 @@ app.post("/api/ia/surf/session", guard(limits.surf), async (req, res) => {
   res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
   const fichePrecedente = req.body?.fichePrecedente && typeof req.body.fichePrecedente === "object" ? req.body.fichePrecedente : undefined;
   res.json(publicFiche(await remplirFiche({ text, aujourdhui: req.body?.aujourdhui, fichePrecedente, signal: ctrl.signal })));
+});
+
+/** Annule les appels aux modèles si le client part avant la fin. */
+const annulable = (res) => {
+  const ctrl = new AbortController();
+  res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+  return ctrl.signal;
+};
+
+// Info ou intox : score multicritère, incertitude (écart entre 2 modèles), explication.
+app.post("/api/ia/fiabilite", analyser, async (req, res) => {
+  const text = typeof req.body === "string" ? req.body : req.body?.text;
+  if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
+  if (text.length > 5000) return res.status(413).json({ error: "Texte trop long (max 5000 caractères)." });
+  const report = publicReport(await runPipeline(text, { agents: ["fiabilite"], signal: annulable(res) }));
+  keepReport(report);
+  res.json({ id: report.id, fiabilite: report.results.fiabilite, run: report.runs.fiabilite, frugalite: report.frugalite });
+});
+
+// Rapport Surfrider : chiffres calculés sur les fiches vérifiées, rédaction par le modèle (ou par gabarit).
+const RapportInput = z.object({
+  du: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ").optional(),
+  au: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ").optional(),
+  spots: z.array(z.string().max(80)).max(50).optional(),
+}).strict().refine((r) => !(r.du && r.au) || r.du <= r.au, { message: "« du » doit précéder « au »", path: ["au"] });
+
+app.post("/api/ia/rapport", analyser, async (req, res) => {
+  const v = RapportInput.safeParse(req.body && typeof req.body === "object" ? req.body : {});
+  if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
+  const inconnus = (v.data.spots ?? []).filter((id) => !db.spotExiste(id));
+  if (inconnus.length) return res.status(400).json({ error: "Spot inconnu.", details: inconnus });
+  const rapport = publicFiche(await genererRapport(db, { ...v.data, signal: annulable(res) }));
+  if (req.query.format === "md") {
+    res.attachment(`rapport-surfrider-${rapport.cree_le.slice(0, 10)}.md`);
+    return res.type("text/markdown; charset=utf-8").send(rapportMarkdown(rapport));
+  }
+  res.json(rapport);
+});
+
+// Assistant : réponse + modifications proposées (avant/après), jamais appliquées par le serveur.
+app.post("/api/ia/chat", analyser, async (req, res) => {
+  const v = ChatInput.safeParse(req.body);
+  if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
+  res.json(publicFiche(await chatDocument({ ...v.data, signal: annulable(res) })));
 });
 
 app.get("/api/ia/reports/:id/export", (req, res) => {
