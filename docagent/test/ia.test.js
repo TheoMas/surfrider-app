@@ -64,10 +64,12 @@ test("les 3 exemples préparés de /verifier donnent chacun un verdict, une expl
   }
 });
 
-test("fiabilite partage la limite des modèles (DOCAGENT_RATE_ANALYZE) : 429 au-delà", async () => {
+test("chaque usage des modèles a son propre compteur (DOCAGENT_RATE_ANALYZE) : /verifier ne bloque pas l'assistant", async () => {
   const from = ip();
   for (let i = 0; i < 3; i++) assert.equal((await post("/api/ia/fiabilite", { text: "Un texte à vérifier, assez long." }, { from })).status, 200);
   assert.equal((await post("/api/ia/fiabilite", { text: "Un texte à vérifier, assez long." }, { from })).status, 429);
+  assert.equal((await post("/api/ia/chat", { document: "Texte.", demande: "Corrige." }, { from })).status, 200, "autre compteur");
+  assert.equal((await post("/api/ia/rapport", {}, { from })).status, 200, "autre compteur");
 });
 
 // ───────────────────────── Rapport Surfrider ─────────────────────────
@@ -93,13 +95,17 @@ test("rapport : chiffres des fiches vérifiées seulement, sans symptôme ni tex
   const brut = JSON.stringify(j);
   assert.ok(!/SECRET|otite|appareil/.test(brut), "ni symptôme, ni commentaire, ni identifiant d'appareil");
 
-  const md = await post("/api/ia/rapport?format=md", { spots: ["anglet-les-cavaliers"] });
+  const cavaliers = await (await post("/api/ia/rapport", { spots: ["anglet-les-cavaliers"] })).json();
+  const md = await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=md`, { headers: { "X-Forwarded-For": ip() } });
   assert.equal(md.status, 200);
   assert.match(md.headers.get("content-type"), /text\/markdown/);
   assert.match(md.headers.get("content-disposition"), /attachment/);
   const texte = await md.text();
   assert.match(texte, /^# /);
   assert.match(texte, /\| Les Cavaliers \| Anglet \| 2 \|/);
+  assert.ok(texte.includes(cavaliers.resume), "l'export est le rapport affiché, pas un nouveau");
+  const js = await (await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=json`, { headers: { "X-Forwarded-For": ip() } })).json();
+  assert.equal(js.id, cavaliers.id);
 });
 
 test("rapport : période vide → rapport par gabarit ; demandes invalides → 400", async () => {
@@ -138,14 +144,15 @@ test("chat : validation stricte de la demande", async () => {
   assert.equal((await post("/api/ia/chat", { document: "Texte.", demande: "x", historique: [{ role: "systeme", texte: "x" }] })).status, 400);
 });
 
-test("modificationsApplicables écarte ce qui n'est pas dans le document, les doublons et les non-changements", () => {
-  const doc = "La plage est propre. Les surfeurs sont nombreux.";
+test("modificationsApplicables écarte ce qui n'est pas dans le document, ce qui y est plusieurs fois, les doublons et les non-changements", () => {
+  const doc = "La plage est propre. Les surfeurs sont nombreux sur la plage.";
   const out = modificationsApplicables(doc, [
     { avant: "La plage est propre.", apres: "La plage semble propre.", raison: "nuance" },
     { avant: "texte inventé", apres: "autre", raison: "x" },
     { avant: "La plage est propre.", apres: "Doublon.", raison: "x" },
     { avant: "nombreux", apres: "nombreux", raison: "rien" },
     { avant: "", apres: "vide", raison: "x" },
+    { avant: "plage", apres: "côte", raison: "« plage » est deux fois dans le document : ambigu" },
   ]);
   assert.deepEqual(out.map((m) => m.apres), ["La plage semble propre."]);
 });

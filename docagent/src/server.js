@@ -5,7 +5,7 @@
 //     POST /api/ia/analyze?format=md  corps texte brut  → rapport Markdown
 //     POST /api/ia/surf/session       récit libre → brouillon de fiche + relances (n'enregistre rien)
 //     POST /api/ia/fiabilite          { text } → Info ou intox : score, critères, incertitude
-//     POST /api/ia/rapport            { du?, au?, spots? } → rapport Surfrider depuis les fiches (?format=md : export)
+//     POST /api/ia/rapport            { du?, au?, spots? } → rapport Surfrider depuis les fiches (export : reports/:id/export)
 //     POST /api/ia/chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
 //     GET  /api/ia/reports/:id/export?format=md|json
 //     GET  /api/ia/status · GET /api/ia/knowledge?q= · POST /api/ia/reset (jeton admin)
@@ -63,13 +63,19 @@ app.use(express.json({ limit: "256kb" }));
 app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
 const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl, /api/fiches et le MCP
-const analyser = guard(limits.analyze); // les modèles (analyse, fiabilité, rapport, chat) : même compteur, même plafond
+// Les modèles : un compteur de débit par usage (une analyse ne consomme pas le quota de /verifier),
+// mais les mêmes places sur les GPU (DOCAGENT_MAX_PER_IP, DOCAGENT_MAX_ANALYSES) pour tous.
+const analyser = guard(limits.analyze);
+const surGpu = (name) => guard({ ...limits.analyze, name, slots: analyser.slots });
+const fiabiliser = surGpu("vérification de fiabilité");
+const rapporter = surGpu("rapport");
+const discuter = surGpu("assistant");
 const remplir = guard(limits.surf); // récit → fiche (web et MCP)
 app.use(terminalRouter(db, { limiteGenerale, enregistrer })); // AVANT la page de démo : curl / doit recevoir du texte
 app.use(express.static(path.join(root, "public"), { cacheControl: false }));
 
 // MCP HTTP : jeton bearer, puis la même limite générale que l'API (curl et /mcp sont hors de /api).
-app.all("/mcp", limiteGenerale, mcpHandler({ db, kb, limites: { enregistrer, surf: remplir, analyser } }));
+app.all("/mcp", limiteGenerale, mcpHandler({ db, kb, limites: { enregistrer, surf: remplir, fiabilite: fiabiliser } }));
 
 app.use("/api", limiteGenerale);
 app.use("/api/fiches", fichesRouter(db, limits, { enregistrer }));
@@ -143,7 +149,7 @@ const annulable = (res) => {
 };
 
 // Info ou intox : score multicritère, incertitude (écart entre 2 modèles), explication.
-app.post("/api/ia/fiabilite", analyser, async (req, res) => {
+app.post("/api/ia/fiabilite", fiabiliser, async (req, res) => {
   const text = typeof req.body === "string" ? req.body : req.body?.text;
   if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
   if (text.length > 5000) return res.status(413).json({ error: "Texte trop long (max 5000 caractères)." });
@@ -159,21 +165,18 @@ const RapportInput = z.object({
   spots: z.array(z.string().max(80)).max(50).optional(),
 }).strict().refine((r) => !(r.du && r.au) || r.du <= r.au, { message: "« du » doit précéder « au »", path: ["au"] });
 
-app.post("/api/ia/rapport", analyser, async (req, res) => {
+app.post("/api/ia/rapport", rapporter, async (req, res) => {
   const v = RapportInput.safeParse(req.body && typeof req.body === "object" ? req.body : {});
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
   const inconnus = (v.data.spots ?? []).filter((id) => !db.spotExiste(id));
   if (inconnus.length) return res.status(400).json({ error: "Spot inconnu.", details: inconnus });
   const rapport = publicFiche(await genererRapport(db, { ...v.data, signal: annulable(res) }));
-  if (req.query.format === "md") {
-    res.attachment(`rapport-surfrider-${rapport.date_locale}.md`);
-    return res.type("text/markdown; charset=utf-8").send(rapportMarkdown(rapport));
-  }
+  keepReport(rapport); // l'export reprend CE rapport, sans le régénérer
   res.json(rapport);
 });
 
 // Assistant : réponse + modifications proposées (avant/après), jamais appliquées par le serveur.
-app.post("/api/ia/chat", analyser, async (req, res) => {
+app.post("/api/ia/chat", discuter, async (req, res) => {
   const v = ChatInput.safeParse(req.body);
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
   res.json(publicFiche(await chatDocument({ ...v.data, signal: annulable(res) })));
@@ -183,6 +186,10 @@ app.get("/api/ia/reports/:id/export", (req, res) => {
   const r = reports.get(req.params.id);
   if (!r) return res.status(404).json({ error: "Rapport introuvable." });
   const md = req.query.format === "md";
+  if (r.type === "rapport") {
+    res.attachment(`rapport-surfrider-${r.date_locale}.${md ? "md" : "json"}`);
+    return res.type(md ? "text/markdown; charset=utf-8" : "application/json").send(md ? rapportMarkdown(r) : JSON.stringify(r, null, 2));
+  }
   res.attachment(`docagent-${r.id.slice(0, 8)}.${md ? "md" : "json"}`);
   res.type(md ? "text/markdown; charset=utf-8" : "application/json").send(md ? toMarkdown(r) : toJSON(r));
 });

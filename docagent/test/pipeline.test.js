@@ -55,6 +55,13 @@ test("les formulations absolues sont comptées, y compris « 100 % », « prouv�
   assert.match(await nuance("Une toux, des tousseurs, une approuvée."), /^0 formulation/);
 });
 
+test("fiabilité seule (Info ou intox) : l'agent analyste ne tourne pas, un appel au modèle de moins", async () => {
+  const r = await runPipeline("Un texte à vérifier.", { agents: ["fiabilite"] });
+  assert.deepEqual(Object.keys(r.runs), ["fiabilite"]);
+  const vide = await runPipeline("Un texte.", { agents: [] });
+  assert.deepEqual(Object.keys(vide.runs), ["analyste"], "sans agent demandé : l'analyse, comme avant");
+});
+
 test("le RAG retrouve le bon passage", () => {
   const kb = new KnowledgeBase();
   kb.add("regles", "La salle B12 accueille 30 personnes maximum.\n\nLe budget doit être validé par la direction.");

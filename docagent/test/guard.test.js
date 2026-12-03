@@ -118,3 +118,24 @@ test("corps trop gros → 413 et JSON invalide → 400, en JSON propre", async (
   assert.equal(casse.status, 400);
   assert.deepEqual(Object.keys(await casse.json()), ["error"]);
 });
+
+test("reserver (outils MCP) : débit, puis places partagées entre guards ; liberer() rend la place", async () => {
+  const { guard } = await import("../src/guard.js");
+  const rate = { max: 3, windowMs: 60_000 };
+  const a = guard({ name: "a", rate, perIp: 1, global: 2 });
+  const b = guard({ name: "b", rate, perIp: 1, global: 2, slots: a.slots }); // mêmes GPU, autre compteur
+  const r1 = a.reserver("10.0.0.1");
+  assert.ok(r1.liberer);
+  assert.match(b.reserver("10.0.0.1").erreur, /déjà en cours/, "1 à la fois par IP, tous usages confondus");
+  const r2 = b.reserver("10.0.0.2");
+  assert.ok(r2.liberer);
+  assert.match(a.reserver("10.0.0.3").erreur, /occupés/, "plafond global partagé");
+  r1.liberer(); r2.liberer();
+  assert.equal(a.slots.total, 0);
+  // Débit : compteurs séparés. 3 demandes permises par IP et par guard.
+  for (let i = 0; i < 3; i++) a.reserver("10.0.0.8").liberer();
+  assert.match(a.reserver("10.0.0.8").erreur, /Trop de demandes \(a\)/);
+  const rb = b.reserver("10.0.0.8");
+  assert.ok(rb.liberer, "le quota de b n'est pas consommé par a");
+  rb.liberer();
+});

@@ -233,3 +233,55 @@ test("confirmer_session partage la limite d'écriture DOCAGENT_RATE_FICHES de l'
   assert.match(refus.data.erreur, /Trop de demandes/);
   await c.close();
 });
+
+test("lister_sessions : une période ancienne est trouvée même derrière plus de 200 fiches récentes", async () => {
+  db.createSession({ spot_id: "hendaye-plage", date: "2025-06-15", duree_min: 40 }, { source: "web", statut: "verifiee" });
+  for (let i = 0; i < 205; i++) db.createSession({ spot_id: "ondres-plage", date: "2026-11-28", duree_min: 30 }, { source: "web", statut: "verifiee" });
+  const c = await client();
+  const { data } = await appel(c, "lister_sessions", { du: "2025-06-01", au: "2025-06-30" });
+  assert.equal(data.sessions.length, 1);
+  assert.equal(data.sessions[0].spot_id, "hendaye-plage");
+  await c.close();
+});
+
+test("versSession coupe les descriptions de pollution à 200 caractères : la fiche reste valide", async () => {
+  const { versSession } = await import("../src/mcp-http.js");
+  const { SessionInput } = await import("../src/fiches.js");
+  const long = "des bouteilles, des filets, des bidons ".repeat(10); // ~390 caractères
+  const f = versSession({
+    date: "2026-12-03", duree_minutes: 60, frequentation: {}, produits: [],
+    pollution: { dechets: true, dechets_description: long, eau_trouble: null, autre: long },
+  }, { spot_id: "anglet-les-cavaliers" });
+  assert.equal(f.pollution.dechets_description.length, 200);
+  assert.equal(f.pollution.autre.length, 200);
+  assert.ok(!("eau_trouble" in f.pollution));
+  assert.ok(SessionInput.safeParse(f).success);
+});
+
+test("confirmer_session : un brouillon refusé à la revalidation n'est pas consommé (une seule transaction)", async () => {
+  const { id } = db.creerBrouillon({ spot_id: "spot-retire-du-seed", date: "2026-12-03", duree_min: 60 });
+  const avant = db.listSessions({ limit: 200 }).length;
+  const c = await client();
+  const r = await appel(c, "confirmer_session", { brouillon_id: id });
+  assert.ok(r.erreur);
+  assert.match(r.data.erreur, /devenu invalide/);
+  assert.equal(db.db.prepare("SELECT consomme FROM brouillons_mcp WHERE id = ?").get(id).consomme, 0, "brouillon intact");
+  assert.equal(db.listSessions({ limit: 200 }).length, avant, "rien d'écrit");
+  await c.close();
+});
+
+test("trouverSpot : nom et ville cohérents → le spot ; contradictoires → on demande", async () => {
+  const { trouverSpot } = await import("../src/mcp-http.js");
+  const spots = db.listSpots();
+  assert.deepEqual(trouverSpot(spots, { spot: "Les Cavaliers", ville: "Anglet" }), { id: "anglet-les-cavaliers" });
+  assert.deepEqual(trouverSpot(spots, { spot: "Grande Plage", ville: "Biarritz" }), { id: "biarritz-grande-plage" });
+  assert.deepEqual(trouverSpot(spots, { spot: "Grande Plage", ville: null }), { id: "biarritz-grande-plage" });
+  const contradiction = trouverSpot(spots, { spot: "Grande Plage", ville: "Anglet" });
+  assert.equal(contradiction.id, undefined);
+  const ids = contradiction.candidats.map((x) => x.id);
+  assert.ok(ids.includes("biarritz-grande-plage") && ids.includes("anglet-les-cavaliers"));
+  assert.equal(new Set(ids).size, ids.length, "sans doublon");
+  // Ce que l'heuristique extrait réellement : la ville est dans le nom du spot.
+  assert.equal(trouverSpot(spots, { spot: "Grande Plage d'Anglet", ville: null }).id, undefined);
+  assert.deepEqual(trouverSpot(spots, { spot: "Cavaliers d'Anglet", ville: null }), { id: "anglet-les-cavaliers" });
+});

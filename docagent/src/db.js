@@ -104,11 +104,13 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       };
     },
 
-    /** Dernières sessions (publiques), éventuellement d'un spot ou d'un appareil. */
-    listSessions({ spot, limit = 20, appareil } = {}) {
+    /** Dernières sessions (publiques), éventuellement d'un spot, d'un appareil ou d'une période (du/au inclus). */
+    listSessions({ spot, limit = 20, appareil, du, au } = {}) {
       const where = [], args = [];
       if (spot) { where.push("s.spot_id = ?"); args.push(spot); }
       if (appareil) { where.push("s.appareil_id = ?"); args.push(appareil); }
+      if (du) { where.push("s.date >= ?"); args.push(du); } // filtre AVANT le LIMIT : une période ancienne n'est pas coupée
+      if (au) { where.push("s.date <= ?"); args.push(au); }
       const n = Math.min(Math.max(Number(limit) || 20, 1), 200);
       return db.prepare(`${SELECT_SESSION} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY s.date DESC, s.cree_le DESC LIMIT ${n}`)
         .all(...args).map(ficheItemPublic);
@@ -128,32 +130,35 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
      * Crée une fiche. Idempotente par client_uuid : rejouer l'envoi (file hors ligne) renvoie la même
      * fiche sans doublon. Les entrées sont déjà validées (zod) par l'appelant.
      */
-    createSession(input, { source, statut }) {
-      return tx(() => {
-        if (input.client_uuid) {
-          const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
-          if (prev) return { session: api.getSession(prev.id), cree: false };
-        }
-        const id = randomUUID();
-        const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
-        const f = input.frequentation ?? {};
-        db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
-            discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
-            conditions, source, statut)
-          VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
-            $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
-            $conditions, $source, $statut)`).run({
-          id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
-          spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
-          duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
-          baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
-          bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
-          produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
-          conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
-          source, statut,
-        });
-        return { session: api.getSession(id), cree: true };
+    createSession(input, opts) {
+      return tx(() => api.creerDansTransaction(input, opts));
+    },
+
+    /** Corps de createSession, à appeler dans une transaction déjà ouverte. */
+    creerDansTransaction(input, { source, statut }) {
+      if (input.client_uuid) {
+        const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
+        if (prev) return { session: api.getSession(prev.id), cree: false };
+      }
+      const id = randomUUID();
+      const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
+      const f = input.frequentation ?? {};
+      db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
+          discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
+          conditions, source, statut)
+        VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
+          $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
+          $conditions, $source, $statut)`).run({
+        id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
+        spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
+        duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
+        baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
+        bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
+        produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
+        conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
+        source, statut,
       });
+      return { session: api.getSession(id), cree: true };
     },
 
     /** Vrai si cet appareil a créé cette session (comparaison en temps constant). */
@@ -204,13 +209,28 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
     },
 
     /**
-     * Marque le brouillon comme utilisé et renvoie sa fiche, en une seule requête : deux confirmations
-     * simultanées ne peuvent pas enregistrer deux fois. null s'il est inconnu, expiré ou déjà utilisé.
+     * Enregistre la fiche d'un brouillon, dans UNE transaction : le brouillon n'est marqué utilisé que si la
+     * fiche est bien créée. valider(fiche) renvoie { fiche } ou { erreur } ; en cas d'erreur (ou d'exception),
+     * rien n'est écrit et le brouillon reste utilisable jusqu'à son expiration.
+     * Renvoie { session } ou { erreur: "introuvable" | message de valider }.
      */
-    consommerBrouillon(id) {
-      const r = db.prepare(`UPDATE brouillons_mcp SET consomme = 1
-        WHERE id = ? AND consomme = 0 AND expire_le > datetime('now') RETURNING fiche`).get(String(id ?? ""));
-      return r ? parse(r.fiche) : null;
+    confirmerBrouillon(id, valider, opts) {
+      try {
+        return api._confirmer(id, valider, opts);
+      } catch (e) {
+        if (e.refus) return e.refus; // refus de valider : transaction annulée, brouillon intact
+        throw e;
+      }
+    },
+    _confirmer(id, valider, opts) {
+      return tx(() => {
+        const r = db.prepare(`UPDATE brouillons_mcp SET consomme = 1
+          WHERE id = ? AND consomme = 0 AND expire_le > datetime('now') RETURNING fiche`).get(String(id ?? ""));
+        if (!r) return { erreur: "introuvable" };
+        const v = valider(parse(r.fiche));
+        if (v.erreur) throw Object.assign(new Error(v.erreur), { refus: v });
+        return { session: api.creerDansTransaction(v.fiche, opts).session };
+      });
     },
 
     /**

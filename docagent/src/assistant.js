@@ -34,11 +34,16 @@ const SYSTEM =
   "« avant » est un extrait copié mot pour mot du document (assez long pour être unique), « apres » le texte proposé. " +
   "Ne modifie que ce que la demande vise. Tu n'appliques rien toi-même.";
 
-/** Garde les modifications applicables : « avant » présent tel quel dans le document, et un vrai changement. */
+/**
+ * Garde les modifications applicables : un vrai changement, et un « avant » présent UNE seule fois dans le
+ * document (sinon le front ne saurait pas quelle occurrence remplacer, et pourrait modifier un autre passage).
+ */
 export function modificationsApplicables(document, mods) {
   const vues = new Set();
   return mods.filter((m) => {
-    if (!m.avant || m.avant === m.apres || !document.includes(m.avant) || vues.has(m.avant)) return false;
+    if (!m.avant || m.avant === m.apres || vues.has(m.avant)) return false;
+    const i = document.indexOf(m.avant);
+    if (i === -1 || document.indexOf(m.avant, i + 1) !== -1) return false;
     vues.add(m.avant);
     return true;
   }).slice(0, 30);

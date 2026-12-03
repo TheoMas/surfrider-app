@@ -54,19 +54,35 @@ export function ficheMcp(s) {
 /** Réponse qui contient des textes d'utilisateurs : l'avertissement vient avant les données. */
 const avecTextes = (o) => json({ avertissement: AVERTISSEMENT, ...o });
 
-/** Spot désigné par le récit (nom de plage ou ville) → { id } ou { candidats }. */
+/** Nom de spot sans articles ni « plage » : « Les Cavaliers » → « cavaliers ». */
+const MOTS_VIDES = new Set(["le", "la", "les", "l", "du", "de", "des", "d", "plage"]);
+const coeur = (nom) => strip(nom).split(" ").filter((m) => !MOTS_VIDES.has(m)).join(" ");
+
+/**
+ * Spot désigné par le récit (nom de plage ou ville) → { id } ou { candidats }.
+ * Si le nom et la ville se contredisent (« la Grande Plage d'Anglet »), on ne devine pas : on demande.
+ */
 export function trouverSpot(spots, { spot, ville }) {
-  const s = strip(spot), v = strip(ville);
-  if (s) {
-    const parNom = spots.filter((x) => strip(x.nom) === s || strip(x.id).replace(/ /g, "-") === s.replace(/ /g, "-") || strip(x.nom).includes(s) || s.includes(strip(x.nom)));
-    const dansVille = v ? parNom.filter((x) => strip(x.ville) === v) : parNom;
-    if (dansVille.length === 1) return { id: dansVille[0].id };
-    if (parNom.length === 1) return { id: parNom[0].id };
-  }
+  const s = strip(spot);
+  // Ville absente mais citée dans le nom (« Grande Plage d'Anglet ») : on la reprend, pour voir la contradiction.
+  const v = strip(ville) || [...new Set(spots.map((x) => strip(x.ville)))].find((vi) => vi && ` ${s} `.includes(` ${vi} `)) || "";
+  const liste = (xs) => ({ candidats: [...new Map(xs.map((x) => [x.id, { id: x.id, nom: x.nom, ville: x.ville }])).values()] });
   const memeVille = v ? spots.filter((x) => strip(x.ville) === v || strip(x.ville).includes(v)) : [];
+  if (s) {
+    const parNom = spots.filter((x) => strip(x.nom) === s || strip(x.id).replace(/ /g, "-") === s.replace(/ /g, "-") || strip(x.nom).includes(s) || s.includes(strip(x.nom))
+      || (coeur(x.nom) && ` ${s} `.includes(` ${coeur(x.nom)} `)));
+    const dansVille = memeVille.length ? parNom.filter((x) => memeVille.includes(x)) : parNom;
+    if (dansVille.length === 1) return { id: dansVille[0].id };
+    if (parNom.length && memeVille.length && !dansVille.length) return liste([...parNom, ...memeVille]); // contradiction
+    if (parNom.length === 1) return { id: parNom[0].id }; // ville inconnue de la base : le nom suffit
+    if (dansVille.length > 1) return liste(dansVille);
+  }
   if (memeVille.length === 1) return { id: memeVille[0].id };
-  return { candidats: (memeVille.length ? memeVille : spots).map((x) => ({ id: x.id, nom: x.nom, ville: x.ville })) };
+  return liste(memeVille.length ? memeVille : spots);
 }
+
+/** Textes libres de la pollution coupés à 200 caractères (limite de SessionInput) : un modèle bavard ne bloque pas la fiche. */
+const pollutionBornee = (p) => Object.fromEntries(Object.entries(sansNull(p)).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 200) : v]));
 
 const sansNull = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== null && v !== undefined));
 
@@ -81,7 +97,7 @@ export function versSession(f, { spot_id, pseudo }) {
     ...(f.activite && { discipline: f.activite }),
     ...(Object.keys(sansNull(f.frequentation)).length && { frequentation: sansNull(f.frequentation) }),
     ...(f.produits?.length && { produits: [...new Set(f.produits)] }),
-    ...(Object.keys(sansNull(f.pollution)).length && { pollution: sansNull(f.pollution) }),
+    ...(Object.keys(sansNull(f.pollution)).length && { pollution: pollutionBornee(f.pollution) }),
     ...(f.remarques && { commentaire: String(f.remarques).slice(0, 1000) }),
     ...(pseudo && { pseudo }),
   };
@@ -89,10 +105,18 @@ export function versSession(f, { spot_id, pseudo }) {
 
 /**
  * Un serveur MCP par requête (mode sans état) : chaque appel connaît l'IP du client et l'adresse du site.
- * @param {{ db, kb, ip: string, siteUrl: string, limites: { enregistrer, surf, analyser } }} ctx
- *   limites : les middlewares guard() de server.js ; on utilise leur compteur (verifier) hors HTTP.
+ * @param {{ db, kb, ip: string, siteUrl: string, signal?: AbortSignal, limites: { enregistrer, surf, fiabilite } }} ctx
+ *   limites : les middlewares guard() de server.js, utilisés hors HTTP : verifier() pour une écriture,
+ *   reserver() (débit + place sur les GPU) pour un outil qui appelle les modèles.
+ *   signal : annulé si le client MCP part avant la fin (les appels aux modèles sont interrompus).
  */
-export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
+export function creerServeurMcp({ db, kb, ip, siteUrl, signal, limites }) {
+  /** Réserve une place sur les GPU le temps de fn(), ou renvoie le refus. */
+  const surGpu = async (guardMw, fn) => {
+    const r = guardMw.reserver(ip);
+    if (r.erreur) return erreur(r.erreur);
+    try { return await fn(); } finally { r.liberer(); }
+  };
   const server = new McpServer({ name: "surfrider-app", version: "1.0.0" });
   const lecture = { readOnlyHint: true, openWorldHint: false };
 
@@ -162,10 +186,7 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
     },
     async ({ spot_id, du, au, limite = 20 }) => {
       if (spot_id && !db.spotExiste(spot_id)) return erreur("Spot inconnu.", { spots: db.listSpots().map((x) => x.id) });
-      const liste = db.listSessions({ spot: spot_id, limit: 200 })
-        .filter((s) => (!du || s.date >= du) && (!au || s.date <= au))
-        .slice(0, limite)
-        .map(ficheMcp);
+      const liste = db.listSessions({ spot: spot_id, du, au, limit: limite }).map(ficheMcp);
       return avecTextes({ sessions: liste });
     }
   );
@@ -203,10 +224,10 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ recit, spot_id, pseudo, aujourdhui: ref }) => {
-      const refus = limites.surf.verifier(ip);
-      if (refus) return erreur(refus);
       if (spot_id && !db.spotExiste(spot_id)) return erreur("Spot inconnu.", { spots: db.listSpots().map((x) => x.id) });
-      const r = await remplirFiche({ text: recit, aujourdhui: ref || aujourdhui() });
+      let r;
+      const refus = await surGpu(limites.surf, async () => { r = await remplirFiche({ text: recit, aujourdhui: ref || aujourdhui(), signal }); });
+      if (refus) return refus;
       const spot = spot_id ? { id: spot_id } : trouverSpot(db.listSpots(), r.fiche);
       const relances = r.manquants.filter((m) => !(spot.id && (m.champ === "spot" || m.champ === "ville")));
       const base = {
@@ -246,13 +267,18 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
     async ({ brouillon_id }) => {
       const refus = limites.enregistrer.verifier(ip);
       if (refus) return erreur(refus);
-      const fiche = db.consommerBrouillon(brouillon_id);
-      if (!fiche) return erreur("Brouillon inconnu, expiré (10 min) ou déjà enregistré : rappelle preparer_session.");
-      // Revalidation : le spot ou la date peuvent avoir changé de validité depuis la préparation.
-      const v = SessionInput.safeParse(fiche);
-      if (!v.success || !db.spotExiste(v.data.spot_id)) return erreur("Brouillon devenu invalide : rappelle preparer_session.", v.success ? {} : { details: erreurs(v.error) });
-      const { source, ...propre } = v.data;
-      const { session } = db.createSession(propre, { source: "mcp", statut: "verifiee" });
+      // Une seule transaction : le brouillon n'est marqué utilisé que si la fiche est bien créée.
+      const r = db.confirmerBrouillon(brouillon_id, (fiche) => {
+        // Revalidation : le spot ou la date peuvent avoir changé de validité depuis la préparation.
+        const v = SessionInput.safeParse(fiche);
+        if (!v.success) return { erreur: "Brouillon devenu invalide : rappelle preparer_session.", details: erreurs(v.error) };
+        if (!db.spotExiste(v.data.spot_id)) return { erreur: "Brouillon devenu invalide (spot inconnu) : rappelle preparer_session." };
+        const { source, ...propre } = v.data;
+        return { fiche: propre };
+      }, { source: "mcp", statut: "verifiee" });
+      if (r.erreur === "introuvable") return erreur("Brouillon inconnu, expiré (10 min) ou déjà enregistré : rappelle preparer_session.");
+      if (r.erreur) return erreur(r.erreur, r.details ? { details: r.details } : {});
+      const { session } = r;
       return avecTextes({ enregistree: true, session: ficheMcp(session), adresse: `${siteUrl}/sessions/${session.id}` });
     }
   );
@@ -266,13 +292,11 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
       inputSchema: { texte: z.string().trim().min(10).max(5000) },
       annotations: lecture,
     },
-    async ({ texte: t }) => {
-      const refus = limites.analyser.verifier(ip);
-      if (refus) return erreur(refus);
-      const report = await runPipeline(t, { agents: ["fiabilite"] });
+    async ({ texte: t }) => surGpu(limites.fiabilite, async () => {
+      const report = await runPipeline(t, { agents: ["fiabilite"], signal });
       const run = report.runs.fiabilite ?? {};
       return json({ ...report.results.fiabilite, mode: run.mode === "ia" ? "modèles locaux" : "heuristiques (modèle indisponible)" });
-    }
+    })
   );
 
   server.registerTool(
@@ -302,9 +326,14 @@ export function mcpHandler({ db, kb, limites }) {
     }
     if (req.method !== "POST")
       return res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Méthode non permise : serveur MCP sans état, POST uniquement." }, id: null });
-    const server = creerServeurMcp({ db, kb, ip: req.ip, siteUrl: site(req), limites });
+    const ctrl = new AbortController();
+    const server = creerServeurMcp({ db, kb, ip: req.ip, siteUrl: site(req), signal: ctrl.signal, limites });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on("close", () => { transport.close(); server.close(); });
+    res.on("close", () => {
+      if (!res.writableFinished) ctrl.abort(); // client parti : on libère les GPU
+      transport.close();
+      server.close();
+    });
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);

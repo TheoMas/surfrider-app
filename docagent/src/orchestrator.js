@@ -11,6 +11,9 @@ import crypto from "node:crypto";
 import { AGENTS, readability } from "./agents.js";
 import { aiStatus, withMetrics, privacySummary, Cancelled } from "./llm.js";
 
+/** Agents qui n'utilisent pas ctx.analysis. */
+const SANS_ANALYSTE = new Set(["fiabilite"]);
+
 export const DEFAULT_AGENTS = ["analyste", "correcteur", "coherence", "structureur", "fiabilite", "synthese"];
 
 /**
@@ -20,7 +23,9 @@ export const DEFAULT_AGENTS = ["analyste", "correcteur", "coherence", "structure
  */
 export async function runPipeline(text, { agents = DEFAULT_AGENTS, kb, onEvent = () => {}, signal } = {}) {
   const wanted = new Set(agents);
-  wanted.add("analyste"); // tous les autres en dépendent
+  // Presque tous les agents s'appuient sur l'analyse du document. La fiabilité seule (Info ou intox) non :
+  // l'appeler quand même coûterait un appel au modèle de plus à chaque vérification (frugalité).
+  if (!wanted.size || ![...wanted].every((a) => SANS_ANALYSTE.has(a))) wanted.add("analyste");
   const report = {
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
@@ -61,7 +66,7 @@ export async function runPipeline(text, { agents = DEFAULT_AGENTS, kb, onEvent =
     return result;
   }
 
-  ctx.analysis = (await run("analyste")) ?? AGENTS.analyste.fallback(ctx);
+  if (wanted.has("analyste")) ctx.analysis = (await run("analyste")) ?? AGENTS.analyste.fallback(ctx);
   if (wanted.has("coherence") && kb) {
     ctx.knowledge = kb.search(`${ctx.analysis.titre} ${ctx.analysis.sujet} ${text.slice(0, 2000)}`, 4);
     report.knowledge = ctx.knowledge;

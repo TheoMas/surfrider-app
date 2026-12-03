@@ -86,6 +86,7 @@ export async function genererRapport(db, { du, au, spots = [], signal } = {}) {
     }
   }
   return {
+    type: "rapport", // exporté par GET /api/ia/reports/:id/export (rapportMarkdown), sans nouvel appel au modèle
     id: crypto.randomUUID(),
     cree_le: new Date().toISOString(),
     date_locale: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), // AAAA-MM-JJ à Paris
