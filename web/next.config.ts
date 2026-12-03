@@ -21,4 +21,5 @@ const nextConfig: NextConfig = {
   },
 };
 
+// PWA : le service worker est construit après `next build` par `serwist build` (serwist.config.js).
 export default nextConfig;

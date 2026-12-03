@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Montserrat } from "next/font/google";
 import Link from "next/link";
+import { SerwistProvider } from "@serwist/next/react";
+import { IndicateurReseau } from "@/components/IndicateurReseau";
 import "./globals.css";
 
 // Deux familles seulement (design system Surfrider) : Bebas Neue pour H1/H2, Montserrat pour tout le
@@ -10,6 +12,8 @@ const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-
 const montserrat = Montserrat({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-montserrat", display: "swap" });
 
 export const metadata: Metadata = {
+  applicationName: "Fiches de session Surfrider",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Sessions" },
   title: { default: "Fiches de session Surfrider", template: "%s · Fiches de session Surfrider" },
   description: "Racontez votre session, l'appli en fait une fiche pour Surfrider : temps dans l'eau, fréquentation, pollution observée, toute l'année.",
 };
@@ -20,6 +24,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr" className={`${bebas.variable} ${montserrat.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        {/* reloadOnOnline désactivé : un rechargement au retour du réseau effacerait une fiche en cours. */}
+        <SerwistProvider swUrl="/sw.js" reloadOnOnline={false}>
         <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-white focus:p-2">
           Aller au contenu
         </a>
@@ -32,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </ul>
           </nav>
         </header>
+        <IndicateurReseau />
         <main id="contenu" className="flex-1">{children}</main>
         <footer className="bg-navy text-white">
           <div className="sf-container flex flex-col gap-2 py-s5 sf-micro sm:flex-row sm:justify-between">
@@ -42,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </p>
           </div>
         </footer>
+        </SerwistProvider>
       </body>
     </html>
   );

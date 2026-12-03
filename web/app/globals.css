@@ -35,6 +35,8 @@
   --color-bg-deep: var(--sf-navy);
   --color-action-hover: var(--sf-coral);
   --color-border: var(--sf-navy-20);
+  /* Hors design system : rouge des messages d'erreur (contraste 6,5 sur blanc). */
+  --sf-erreur: #b3261e;
 
   /* Formes */
   --sf-radius-btn: 4px;                       /* boutons, champs, petites cartes */
@@ -59,6 +61,7 @@
   --color-foam: var(--sf-foam);
   --color-lime: var(--sf-lime);
   --color-bordure: var(--sf-navy-20);
+  --color-erreur: var(--sf-erreur);
   --radius-btn: var(--sf-radius-btn);
   --radius-pill: var(--sf-radius-pill);
   --shadow-pop: var(--sf-shadow-pop);
@@ -76,6 +79,8 @@
   --spacing-s9: 140px;
 }
 
+/* Couches : base < composants (.sf-*) < utilitaires Tailwind, pour qu'une classe comme text-white gagne. */
+@layer base {
 /* ───────────── Base ───────────── */
 html { color-scheme: light; }
 body {
@@ -92,6 +97,9 @@ a { color: var(--color-link); font-weight: 700; }
 
 :focus-visible { outline: 3px solid var(--sf-coral); outline-offset: 2px; }
 
+}
+
+@layer components {
 /* ───────────── Typographie ───────────── */
 /* H1, H2 : Bebas Neue, majuscules, interlignage 1. Jamais de Bebas en texte courant. */
 .sf-h1, .sf-h2 {
@@ -171,3 +179,4 @@ a { color: var(--color-link); font-weight: 700; }
 /* Conteneur : ~90 % de la largeur, plafonné ; colonnes de texte limitées. */
 .sf-container { width: 90%; max-width: 1400px; margin-inline: auto; }
 .sf-texte { max-width: 650px; }
+}
