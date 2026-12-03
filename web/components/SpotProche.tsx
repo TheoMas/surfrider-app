@@ -1,5 +1,6 @@
 "use client";
-// Spot le plus proche : la position reste dans le navigateur, seule la requête de tri part vers l'API.
+// Spot le plus proche, dans un WavePanel (bloc bleu en demi-pilule collé au bord droit).
+// La position reste dans le navigateur : seule la requête de tri part vers l'API.
 import { useState } from "react";
 import Link from "next/link";
 import { api, ErreurApi } from "@/lib/api/navigateur";
@@ -29,32 +30,25 @@ export function SpotProche() {
   }
 
   return (
-    <section aria-labelledby="spot-proche" className="rounded-surf border border-ligne bg-surface p-4">
-      <h2 id="spot-proche" className="mb-3 text-lg font-semibold">Votre spot</h2>
+    <section aria-labelledby="spot-proche" className="sf-wave-panel py-s5 pl-s5 pr-[5vw] sm:pl-s6">
+      <h2 id="spot-proche" className="sf-h3 mb-s3">Votre spot</h2>
       {etat.kind === "trouve" ? (
-        <div className="space-y-3">
-          <p>
-            <Link href={`/spots/${etat.spot.id}`} className="font-medium underline">{etat.spot.nom}</Link>
-            <span className="text-texte-doux"> · {etat.spot.ville} · {etat.spot.distance_km} km</span>
+        <div className="space-y-s3">
+          <p className="sf-h4">
+            <Link href={`/spots/${etat.spot.id}`} className="text-white underline">{etat.spot.nom}</Link>
+            <span className="sf-small font-normal text-white/80"> · {etat.spot.ville} · à {etat.spot.distance_km} km</span>
           </p>
-          <ConditionsSpot conditions={etat.spot.conditions} />
+          <ConditionsSpot conditions={etat.spot.conditions} inverse />
         </div>
       ) : (
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={localiser}
-            disabled={etat.kind === "recherche"}
-            className="min-h-11 rounded-surf border border-ligne px-4 text-sm disabled:opacity-60"
-          >
-            {etat.kind === "recherche" ? "Recherche…" : "Trouver le spot le plus proche"}
+        <div className="space-y-s2">
+          <p className="sf-small text-white/90">Trouvez le spot le plus proche, sa houle et le vent du moment.</p>
+          <button type="button" onClick={localiser} disabled={etat.kind === "recherche"} className="sf-btn sf-btn--white">
+            {etat.kind === "recherche" ? "Recherche…" : "Trouver mon spot"}
           </button>
-          {etat.kind === "erreur" && <p role="alert" className="text-sm text-alerte">{etat.message}</p>}
+          {etat.kind === "erreur" && <p role="alert" className="sf-small font-bold text-white">{etat.message}</p>}
         </div>
       )}
-      <Link href="/session/nouvelle" className="mt-4 flex min-h-11 items-center justify-center rounded-surf bg-accent px-4 font-medium text-accent-texte">
-        Nouvelle session
-      </Link>
     </section>
   );
 }

@@ -1,25 +1,27 @@
 import type { Conditions } from "@/lib/api/types";
 
-/** Houle, vent et eau d'un spot, avec l'heure des données (le cache peut avoir quelques heures). */
-export function ConditionsSpot({ conditions }: { conditions: Conditions }) {
-  if (!conditions) return <p className="text-sm text-texte-doux">Conditions pas encore reçues.</p>;
+/** Houle, vent et eau d'un spot, avec l'heure des données (le cache peut avoir un peu de retard). */
+export function ConditionsSpot({ conditions, inverse = false }: { conditions: Conditions; inverse?: boolean }) {
+  const doux = inverse ? "text-white/80" : "text-navy/70";
+  if (!conditions) return <p className={`sf-small ${doux}`}>Conditions pas encore reçues.</p>;
   const { houle, vent, eau_c, recu_le } = conditions;
   const heure = new Date(recu_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+  const cases: Array<[string, string]> = [
+    ["Houle", houle?.hauteur_m != null ? `${houle.hauteur_m} m · ${houle.periode_s ?? "?"} s` : "—"],
+    ["Vent", vent?.vitesse_kmh != null ? `${vent.vitesse_kmh} km/h` : "—"],
+    ["Eau", eau_c != null ? `${eau_c} °C` : "—"],
+  ];
   return (
-    <dl className="grid grid-cols-3 gap-2 text-sm">
-      <div>
-        <dt className="text-texte-doux">Houle</dt>
-        <dd>{houle?.hauteur_m != null ? `${houle.hauteur_m} m · ${houle.periode_s ?? "?"} s` : "—"}</dd>
-      </div>
-      <div>
-        <dt className="text-texte-doux">Vent</dt>
-        <dd>{vent?.vitesse_kmh != null ? `${vent.vitesse_kmh} km/h` : "—"}</dd>
-      </div>
-      <div>
-        <dt className="text-texte-doux">Eau</dt>
-        <dd>{eau_c != null ? `${eau_c} °C` : "—"}</dd>
-      </div>
-      <p className="col-span-3 text-xs text-texte-doux">Conditions de {heure}</p>
-    </dl>
+    <div>
+      <dl className="grid grid-cols-3 gap-s3">
+        {cases.map(([nom, valeur]) => (
+          <div key={nom}>
+            <dt className={`sf-caption uppercase ${doux}`}>{nom}</dt>
+            <dd className="sf-h4">{valeur}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className={`mt-s2 sf-micro ${doux}`}>Conditions de {heure}</p>
+    </div>
   );
 }

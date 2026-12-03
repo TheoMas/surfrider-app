@@ -5,24 +5,36 @@ import * as serveur from "@/lib/api/serveur";
 
 export default function Accueil() {
   return (
-    <div className="space-y-6">
-      <section className="space-y-2">
-        <h1 className="text-2xl font-semibold">Racontez votre session</h1>
-        <p className="text-texte-doux">
-          Temps passé dans l&apos;eau, fréquentation, pollution observée : chaque fiche aide Surfrider à suivre la qualité de
-          l&apos;eau des spots toute l&apos;année, pas seulement l&apos;été.
+    <>
+      {/* Accroche : gros titre Bebas avec beaucoup d'air, un seul bouton bleu fort. */}
+      <section className="sf-container py-s6 sm:py-s7">
+        <h1 className="sf-h1">
+          Racontez votre session.
+          <br />
+          <span className="text-blue">Protégez le spot.</span>
+        </h1>
+        <p className="sf-texte mt-s4">
+          Temps passé dans l&apos;eau, fréquentation, pollution observée : chaque fiche aide Surfrider à suivre la
+          qualité de l&apos;eau des spots toute l&apos;année, pas seulement l&apos;été.
         </p>
+        <Link href="/session/nouvelle" className="sf-btn sf-btn--a11y mt-s4">Nouvelle session</Link>
       </section>
 
-      <SpotProche />
+      <div className="overflow-x-clip pb-s6">
+        <div className="sf-container">
+          <SpotProche />
+        </div>
+      </div>
 
-      <section aria-labelledby="tous-les-spots" className="space-y-3">
-        <h2 id="tous-les-spots" className="text-lg font-semibold">Les spots</h2>
-        <Suspense fallback={<p className="text-sm text-texte-doux">Chargement des spots…</p>}>
-          <ListeSpots />
-        </Suspense>
+      <section aria-labelledby="tous-les-spots" className="bg-mist py-s6 sm:py-s7">
+        <div className="sf-container">
+          <h2 id="tous-les-spots" className="sf-h2 mb-s4">Les spots</h2>
+          <Suspense fallback={<p className="sf-small">Chargement des spots…</p>}>
+            <ListeSpots />
+          </Suspense>
+        </div>
       </section>
-    </div>
+    </>
   );
 }
 
@@ -32,19 +44,22 @@ async function ListeSpots() {
   try {
     spots = await serveur.spots();
   } catch {
-    return <p role="alert" className="text-sm text-alerte">Les spots sont momentanément indisponibles.</p>;
+    return <p role="alert" className="sf-small font-bold">Les spots sont momentanément indisponibles.</p>;
   }
   return (
-    <ul className="divide-y divide-ligne rounded-surf border border-ligne">
+    <ul className="grid gap-s3 sm:grid-cols-2 lg:grid-cols-3">
       {spots.map((s) => (
-        <li key={s.id}>
-          <Link href={`/spots/${s.id}`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
-            <span>
-              <span className="font-medium">{s.nom}</span> <span className="text-texte-doux">· {s.ville}</span>
-            </span>
-            <span className="shrink-0 text-sm text-texte-doux">
-              {s.conditions?.houle?.hauteur_m != null ? `${s.conditions.houle.hauteur_m} m` : "—"}
-              {s.sessions_du_mois > 0 && ` · ${s.sessions_du_mois} session${s.sessions_du_mois > 1 ? "s" : ""} ce mois`}
+        <li key={s.id} className="rounded-btn bg-white">
+          <Link href={`/spots/${s.id}`} className="block p-s3 no-underline hover:underline">
+            <span className="sf-h4 block">{s.nom}</span>
+            <span className="sf-small block font-normal text-navy/70">{s.ville}</span>
+            <span className="mt-s2 flex items-center justify-between sf-caption">
+              <span>{s.conditions?.houle?.hauteur_m != null ? `Houle ${s.conditions.houle.hauteur_m} m` : "Houle —"}</span>
+              {s.sessions_du_mois > 0 && (
+                <span className="sf-pill bg-sky px-s2 py-[2px] text-navy">
+                  {s.sessions_du_mois} session{s.sessions_du_mois > 1 ? "s" : ""} ce mois
+                </span>
+              )}
             </span>
           </Link>
         </li>
