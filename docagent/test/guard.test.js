@@ -16,7 +16,7 @@ before(async () => {
     DOCAGENT_ADMIN_TOKEN: "jeton-de-test",
     DOCAGENT_RATE_SURF: "2/1m",
     DOCAGENT_MAX_ANALYSES: "2",
-    OLLAMA_URL: `pc=${fake.url}=m`,
+    OLLAMA_URL: `terminator=${fake.url}=m`, // nom de machine qui ne doit jamais sortir en public
   });
   delete process.env.DOCAGENT_OFFLINE; // il faut de vrais appels (lents) au faux modèle
   const { app } = await import("../src/server.js");
@@ -88,10 +88,14 @@ test("plafond global : au-delà de DOCAGENT_MAX_ANALYSES → 503, puis ça repar
   await pause(100);
 });
 
-test("en public, /api/ia/status ne montre ni URL ni IP des machines", async () => {
-  const body = await (await fetch(`${base}/api/ia/status`)).text();
-  assert.ok(body.includes('"pc"'), "le nom de la machine reste visible");
-  assert.doesNotMatch(body, /https?:\/\/|127\.0\.0\.1/);
+test("en public, /api/ia/status ne montre ni URL, ni IP, ni nom de machine : des rôles d'agents", async () => {
+  const s = await (await fetch(`${base}/api/ia/status`)).json();
+  const body = JSON.stringify(s);
+  assert.doesNotMatch(body, /https?:\/\/|127\.0\.0\.1|terminator/i);
+  assert.equal(s.ai.endpoints[0].name, "modèle principal");
+  assert.equal(s.installedModels[0].name, "modèle principal");
+  assert.deepEqual(s.roles.map((r) => r.id), ["analyste", "structureur", "coherence", "fiabilite", "correcteur", "synthese", "verification"]);
+  for (const r of s.roles) assert.ok(r.label && r.role && r.pendant, r.id);
 });
 
 test("le rapport d'analyse ne contient pas d'adresse interne", async () => {
@@ -100,8 +104,18 @@ test("le rapport d'analyse ne contient pas d'adresse interne", async () => {
   const body = await r.text();
   fake.mode = "trickle";
   assert.equal(r.status, 200);
-  assert.match(body, /"served_by"/);
-  assert.doesNotMatch(body, /127\.0\.0\.1|"hosts"/);
+  assert.match(body, /"served_by":\["modèle principal · m"\]/);
+  assert.doesNotMatch(body, /127\.0\.0\.1|"hosts"|terminator/i);
+});
+
+test("une machine en panne : les messages d'erreur publics ne la nomment pas", async () => {
+  fake.mode = "error500";
+  const r = await post("/api/ia/analyze?format=json", { text: "Le budget est de 1200 €.", agents: ["analyste"] }, { ip: "192.0.2.51" });
+  const body = await r.text();
+  fake.mode = "trickle";
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(body, /terminator|127\.0\.0\.1/i);
+  await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } });
 });
 
 test("/api/ia/reset : 403 sans jeton, 200 avec le bon jeton", async () => {

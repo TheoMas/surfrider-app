@@ -3,6 +3,7 @@
 // tout texte venu d'un utilisateur passe par nettoyer() (pas d'injection de séquences de terminal).
 // Seule exception aux 80 colonnes : une adresse web seule sur sa ligne, jamais coupée pour rester cliquable.
 import { ATTRIBUTION } from "./meteo.js";
+import { ACTIVITES } from "./surf-heuristiques.js";
 
 export const LARGEUR = 80;
 const INTERIEUR = LARGEUR - 6; // « ␣␣│␣ » + contenu + « ␣│ »
@@ -59,9 +60,9 @@ export function replier(s, n) {
 }
 
 /** Contexte d'un écran : couleurs (sauf ?plain) et adresse du site pour les exemples. */
-export function contexte({ plain = false, site }) {
+export function contexte({ plain = false, site, ex = {} }) {
   const c = (nom, t) => (plain ? t : `${ESC}${COULEURS[nom]}m${t}${ESC}0m`);
-  return { c, plain, site };
+  return { c, plain, site, ex };
 }
 
 /** Cadre en caractères de boîte, 80 colonnes de large. Les lignes trop longues sont coupées (sans couleur). */
@@ -109,7 +110,7 @@ const METEO = [[0, "ciel dégagé"], [3, "nuageux"], [48, "brouillard"], [57, "b
   [82, "averses"], [86, "averses de neige"], [99, "orage"]];
 const temps = (code) => (code == null ? null : METEO.find(([max]) => code <= max)?.[1] ?? null);
 
-const houleCourte = (h) => (h?.hauteur_m == null ? "—" : `${nombre(h.hauteur_m)} m · ${h.periode_s ?? "?"} s`);
+const houleCourte = (h) => (h?.hauteur_m == null ? "-" : `${nombre(h.hauteur_m)} m · ${h.periode_s ?? "?"} s`);
 function couleurHoule(c, h, texte) {
   const m = h?.hauteur_m;
   return m == null ? c("dim", texte) : c(m < 0.5 ? "dim" : m < 1.5 ? "vert" : m < 2.5 ? "jaune" : "rouge", texte);
@@ -137,61 +138,98 @@ const exemple = ({ c }, commande) => `  ${c("cyan", commande)}`;
 
 const VAGUE = "~~~^~~~~^~~~~~^~~~~~~^~~~~~^~~~~~~~~~^~~~~~~~^~~~~~~^~~~~^~~~~~~^~~~~~~^~~~";
 
-export const COMMANDES = [
-  ["/spots", "les spots et la houle du moment", "/spots"],
-  ["/spots/<id>", "un spot : conditions, sessions, pollution", "/spots/anglet-les-cavaliers"],
-  ["/sessions", "les 10 dernières sessions", "/sessions"],
-  ["/session/<id>", "une fiche (8 premiers caractères de l'id)", "/session/1a2b3c4d"],
-  ["/stats", "heures dans l'eau et pollution, en barres", "/stats"],
-  ["/vague", "une vague qui déferle (3 s)", "/vague"],
-  ["/aide", "toutes les commandes et les champs", "/aide"],
-];
+/** Commandes : chemin, à quoi ça sert, chemin d'exemple réel (ctx.ex : un spot et une session qui existent). */
+export function commandesListe({ ex = {} } = {}) {
+  return [
+    ["/spots", "les 22 spots, la houle du moment, les sessions du mois", "/spots"],
+    ["/spots/<id>", "un spot : houle, vent, marée, pollution, sessions", `/spots/${ex.spot ?? "anglet-les-cavaliers"}`],
+    ["/sessions", "les 10 dernières sessions", "/sessions"],
+    ["/session/<id>", "une fiche (les 8 premiers caractères de l'id)", `/session/${ex.session ?? "<id>"}`],
+    ["/stats", "heures dans l'eau et pollution, en barres", "/stats"],
+    ["/vague", "une vague qui déferle (moins de 3 s)", "/vague"],
+    ["/aide", "toutes les commandes et les valeurs admises", "/aide"],
+  ];
+}
 
 function commandes(ctx) {
   const { c, site } = ctx;
   const lignes = [];
-  for (const [chemin, desc, ex] of COMMANDES) {
-    lignes.push(`${c("cyan", coupe(chemin, 15))} ${desc}`);
-    lignes.push(c("dim", `  curl ${site}${ex}`));
-  }
-  return cadre(ctx, "Commandes", lignes);
+  commandesListe(ctx).forEach(([chemin, desc, ex], i) => {
+    if (i) lignes.push("");
+    lignes.push(`${c("gras", coupe(chemin, 15))} ${c("dim", desc)}`);
+    lignes.push(c("cyan", `curl ${site}${ex}`));
+  });
+  return cadre(ctx, "Lire : copier-coller une commande", lignes);
 }
 
-function enregistrer(ctx, spot = "anglet-les-cavaliers") {
-  const { c, site } = ctx;
-  return [
-    `  ${c("gras", "Enregistrer une session")} ${c("dim", "(sous Windows : tout sur une ligne, sans \\)")}`,
-    exemple(ctx, `curl ${site}/sessions \\`),
-    exemple(ctx, `  -d "spot=${spot}&duree=90&eau=trouble&dechets=oui"`),
-  ];
+/** Commande curl -d complète (lignes à copier ; la continuation \ marche sous Linux et macOS). */
+const commandeSession = ({ site }, spot) => [`curl ${site}/sessions \\`, `  -d "spot=${spot}&duree=90&eau=trouble&dechets=oui"`];
+const commandeVerifier = ({ site }) => ["curl -F fichier=@rapport.pdf \\", `  ${site}/verifier`];
+
+function enregistrer(ctx, spot = ctx.ex?.spot ?? "anglet-les-cavaliers", { detail = false } = {}) {
+  const { c } = ctx;
+  return cadre(ctx, "Écrire : enregistrer une session", [
+    ...commandeSession(ctx, spot).map((l) => c("cyan", l)),
+    "",
+    c("dim", "Répond avec la fiche et son adresse sur le site. Elle reste « non vérifiée »"),
+    c("dim", "jusqu'à relecture par l'équipe."),
+    ...(detail ? [] : [c("dim", "Champs et valeurs admises : /aide")]),
+  ]);
 }
+
+function verifier(ctx) {
+  const { c } = ctx;
+  return cadre(ctx, "Vérifier un document avec l'IA", [
+    ...commandeVerifier(ctx).map((l) => c("cyan", l)),
+    "",
+    c("dim", "Formats : .txt, .md, .pdf, .docx · 10 Mo au plus · rien n'est conservé."),
+    c("dim", "Les agents (analyste, cohérence, fiabilité…) rendent leur verdict ici,"),
+    c("dim", "en texte sur 80 colonnes. Compter de quelques secondes à une minute."),
+  ]);
+}
+
+function windows(ctx) {
+  const { c } = ctx;
+  return cadre(ctx, "Sous Windows", [
+    `Tape ${c("gras", "curl.exe")} au lieu de curl (dans PowerShell 5, curl est un alias`,
+    "d'Invoke-WebRequest). Mets chaque commande sur une seule ligne, sans les \\.",
+    c("cyan", `curl.exe ${ctx.site}/spots`),
+    `Caractères bizarres ? ${c("gras", "chcp 65001")} (UTF-8), ou ajoute ${c("gras", "?plain")} à l'adresse.`,
+  ], { couleur: "dim" });
+}
+
+const VAGUE_ACCUEIL = VAGUE;
 
 export function accueil(ctx, nom) {
   const { c } = ctx;
   return [
     "",
-    `  ${c("bleu", VAGUE)}`,
+    `  ${c("bleu", VAGUE_ACCUEIL)}`,
     `  ${c("gras", nettoyer(nom))}  ${c("dim", "· version terminal")}`,
     "",
     "  Les surfeurs racontent leur session, l'appli en fait une fiche pour Surfrider.",
     "  Temps passé dans l'eau, fréquentation, pollution observée : toute l'année,",
     "  pas seulement l'été, pour suivre la qualité de l'eau des spots.",
-    `  ${c("bleu", VAGUE)}`,
+    `  ${c("bleu", VAGUE_ACCUEIL)}`,
     "",
     ...commandes(ctx),
     "",
     ...enregistrer(ctx),
     "",
-    c("dim", "  Sans couleurs : ajouter ?plain à l'adresse."),
+    ...verifier(ctx),
+    "",
+    ...windows(ctx),
+    "",
+    c("dim", "  Sans couleurs : ajouter ?plain à l'adresse (ex. /spots?plain)."),
     "",
   ].join("\n");
 }
 
 export const CHAMPS = [
-  ["spot", "identifiant du spot (voir /spots)", "obligatoire"],
+  ["spot", "identifiant du spot, voir /spots", "obligatoire"],
   ["duree", "minutes dans l'eau, de 1 à 600", "obligatoire"],
-  ["date", "AAAA-MM-JJ (aujourd'hui par défaut)", ""],
-  ["discipline", "surf, bodyboard, longboard, paddle…", ""],
+  ["date", "AAAA-MM-JJ, aujourd'hui par défaut", ""],
+  ["discipline", ACTIVITES.join(", "), ""],
   ["eau", "claire ou trouble", ""],
   ["dechets", "oui ou non", ""],
   ["odeur", "oui ou non", ""],
@@ -201,10 +239,15 @@ export const CHAMPS = [
 
 export function champs(ctx) {
   const { c } = ctx;
+  const lignes = [];
+  for (const [k, d, o] of CHAMPS) {
+    replier(d, 46).forEach((t, i) => lignes.push(`${c("cyan", coupe(i ? "" : k, 11))} ${coupe(t, 46)} ${c("dim", i ? "" : o)}`));
+  }
   return cadre(ctx, "Champs de POST /sessions", [
-    ...CHAMPS.map(([k, d, o]) => `${c("cyan", coupe(k, 11))} ${coupe(d, 44)} ${c("dim", o)}`),
+    ...lignes,
     "",
-    c("dim", "Pas de symptômes par curl : consentement requis, dans l'appli web."),
+    c("dim", "Tout autre champ est refusé, avec un exemple. Pas de symptômes par curl :"),
+    c("dim", "ils demandent un consentement, dans l'appli web."),
   ]);
 }
 
@@ -218,9 +261,13 @@ export function aide(ctx, nom, { inconnu } = {}) {
     "",
     ...commandes(ctx),
     "",
+    ...enregistrer(ctx, undefined, { detail: true }),
+    "",
     ...champs(ctx),
     "",
-    ...enregistrer(ctx),
+    ...verifier(ctx),
+    "",
+    ...windows(ctx),
     "",
     c("dim", "  Sans couleurs : ajouter ?plain à l'adresse. Accueil : /"),
     "",
@@ -397,6 +444,78 @@ export function erreur(ctx, titre, details = [], suite = []) {
   const { c } = ctx;
   const lignes = details.flatMap((d) => replier(d, 74).map((t, i) => `  ${i ? " " : c("dim", "·")} ${t}`));
   return ["", `  ${c("jaune", titre)}`, ...lignes, "", ...suite, ""].join("\n");
+}
+
+// ───────────────────────── /verifier ─────────────────────────
+
+const ko = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} ko` : `${nombre(n / 1024 / 1024)} Mo`);
+
+/** Usage de /verifier (GET, ou POST sans fichier). */
+export function aideVerifier(ctx) {
+  return ["", ...verifier(ctx), "", ...windows(ctx), ""].join("\n");
+}
+
+export function enteteVerification(ctx, doc) {
+  const { c } = ctx;
+  return [
+    "",
+    `  ${c("gras", "Vérification de")} ${c("cyan", coupe(nettoyer(doc.nom) || "document", 40).trimEnd())} ${c("dim", `· ${doc.caracteres.toLocaleString("fr-FR")} caractères`)}`,
+    doc.tronque ? `  ${c("jaune", `Document long : seuls les ${doc.limite.toLocaleString("fr-FR")} premiers caractères sont vérifiés.`)}` : null,
+    c("dim", "  Les agents travaillent (de quelques secondes à une minute)…"),
+    "",
+  ].filter((l) => l !== null).join("\n") + "\n";
+}
+
+/** Une ligne par agent terminé, au fil de l'eau. */
+export function ligneAgent(ctx, e) {
+  const { c } = ctx;
+  const ok = e.mode === "ia";
+  const etat = ok ? c("vert", "✓") : e.mode === "annulé" ? c("dim", "×") : c("jaune", "~");
+  const detail = ok ? `${nombre((e.ms ?? 0) / 1000)} s` : e.mode === "annulé" ? "annulé" : "sans modèle (règles simples)";
+  return `  ${etat} ${coupe(e.label ?? e.agent, 14)} ${c("dim", detail)}\n`;
+}
+
+const couleurScore = (x) => (x >= 70 ? "vert" : x >= 45 ? "jaune" : "rouge");
+
+export function ecranVerdict(ctx, report) {
+  const { c } = ctx;
+  const r = report.results ?? {};
+  const out = [""];
+  const f = r.fiabilite;
+  if (f) {
+    const inc = f.incertitude_points != null ? ` ± ${f.incertitude_points}` : "";
+    const lignes = [
+      `${c(couleurScore(f.score_global), c("gras", `${f.score_global}/100${inc}`))}  ${c("gras", nettoyer(f.verdict))}`,
+      "",
+      ...(f.criteres ?? []).map((k) => `${coupe(nettoyer(k.nom), 40)} ${c("cyan", coupe(barre(k.score, 10, 20) || "·", 20))} ${coupe(`${k.score}/10`, 5, { droite: true })}${k.ecart >= 3 ? c("jaune", " ≠") : ""}`),
+      ...(f.avis_independants === 2 ? ["", c("dim", "Deux avis indépendants ; ≠ : les deux modèles divergent sur ce critère.")] : []),
+    ];
+    out.push(...cadre(ctx, "Fiabilité", lignes));
+  }
+  const k = r.coherence;
+  if (k) {
+    const lignes = [`${c(couleurScore(k.score_coherence), c("gras", `${k.score_coherence}/100`))}  ${k.problemes?.length ? `${k.problemes.length} problème(s) relevé(s)` : "aucun problème confirmé"}`];
+    for (const p of (k.problemes ?? []).slice(0, 6)) {
+      const couleur = p.gravite === "haute" ? "rouge" : p.gravite === "moyenne" ? "jaune" : "dim";
+      lignes.push("", `${c(couleur, "●")} ${c("gras", nettoyer(String(p.type ?? "").replace(/_/g, " ")))} ${c("dim", `(${nettoyer(p.gravite)})`)}`);
+      for (const t of replier(p.explication, 70)) lignes.push(`  ${t}`);
+      if (p.extrait) for (const t of replier(`« ${p.extrait} »`, 70).slice(0, 2)) lignes.push(c("dim", `  ${t}`));
+    }
+    out.push("", ...cadre(ctx, "Cohérence", lignes));
+  }
+  const s = r.synthese;
+  if (s) {
+    const lignes = [...replier(s.tldr, 74).map((t) => c("gras", t))];
+    if (s.points_cles?.length) lignes.push("", ...s.points_cles.slice(0, 5).flatMap((x) => replier(x, 72).map((t, i) => `${i ? " " : c("cyan", "·")} ${t}`)));
+    out.push("", ...cadre(ctx, "En bref", lignes));
+  }
+  const corr = r.correcteur?.corrections?.length;
+  if (corr != null) out.push(c("dim", `  Correcteur : ${corr} correction(s) de langue proposée(s), détail sur le site.`));
+  const runs = Object.values(report.runs ?? {});
+  if (runs.some((x) => x.mode !== "ia"))
+    out.push(c("jaune", "  Mode dégradé : des agents ont tourné sans modèle, avec des règles simples."));
+  out.push(c("dim", "  Verdict indicatif, à recouper. Détail des agents sur le site :"), c("cyan", `  ${ctx.site}/docagent/`), "");
+  return out.join("\n");
 }
 
 // ───────────────────────── /vague ─────────────────────────

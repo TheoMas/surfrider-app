@@ -11,6 +11,7 @@ const SITE = "https://surfrider-app.nirox-server.com";
 
 // Les écrans ne doivent JAMAIS appeler Open-Meteo : tout fetch du serveur pendant les tests est compté.
 let appelsReseau = 0;
+const vraiFetch = globalThis.fetch; // pour les envois multipart du test lui-même
 globalThis.fetch = async () => { appelsReseau++; throw new Error("réseau interdit dans les écrans"); };
 
 before(async () => {
@@ -85,7 +86,7 @@ test("curl -A curl/8 / renvoie du text/plain", async () => {
   const r = await curl("/", { ua: "curl/8" });
   verifierEcran(r);
   assert.match(r.body, /Surfrider App/);
-  assert.match(r.body, /Commandes/);
+  assert.match(r.body, /copier-coller une commande/);
 });
 
 test("chaque écran est rendu : 80 colonnes, < 1 s, en-têtes, en couleurs puis en ?plain", async () => {
@@ -376,4 +377,152 @@ test("rendu : largeur des caractères larges, coupe, nettoyage, cardinaux, duré
   assert.equal(E.duree(90), "1 h 30");
   assert.equal(E.barre(0, 10, 40), "");
   assert.equal(E.barre(10, 10, 4), "████");
+});
+
+// ───────────────────────── Vérification de documents ─────────────────────────
+
+/** PDF minimal valide (une page, Helvetica), texte ASCII. */
+function pdfMinimal(texte) {
+  const flux = `BT /F1 12 Tf 72 720 Td (${texte}) Tj ET`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
+/** DOCX minimal (jszip vient avec mammoth). */
+async function docxMinimal(texte) {
+  const JSZip = (await import("jszip")).default;
+  const z = new JSZip();
+  z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${texte}</w:t></w:r></w:p></w:body></w:document>`);
+  return z.generateAsync({ type: "nodebuffer" });
+}
+
+const TEXTE = "Le budget est fixé à 1200 euros. Plus loin, le budget de 1500 euros doit encore être validé. Une étude prouve que 100% des plages seront propres.";
+
+/** Envoi multipart (comme curl -F fichier=@…). */
+async function envoyerFichier(chemin, nom, contenu, { ua = "curl/8.5.0", champ = "fichier", from = ip() } = {}) {
+  const fd = new FormData();
+  fd.append(champ, new Blob([contenu]), nom);
+  const t0 = Date.now();
+  const r = await vraiFetch(base + chemin, { method: "POST", body: fd, headers: { "User-Agent": ua, "X-Forwarded-For": from } });
+  return { status: r.status, type: r.headers.get("content-type"), headers: r.headers, body: await r.text(), ms: Date.now() - t0 };
+}
+
+test("curl -F : .txt, .md, .pdf et .docx vérifiés, verdict en texte sur 80 colonnes", async () => {
+  const docs = [["rapport.txt", Buffer.from(TEXTE)], ["notes.md", Buffer.from(`# Notes\n\n${TEXTE}`)],
+    ["rapport.pdf", pdfMinimal(TEXTE.replace(/é/g, "e"))], ["rapport.docx", await docxMinimal(TEXTE)]];
+  for (const [nom, contenu] of docs) {
+    const r = await envoyerFichier("/verifier?plain", nom, contenu);
+    assert.equal(r.status, 200, `${nom} : ${r.body}`);
+    assert.match(r.type, /^text\/plain/);
+    assert.deepEqual(tropLongues(r.body), [], nom);
+    assert.match(r.body, new RegExp(`Vérification de ${nom.replace(".", "\\.")}`));
+    assert.match(r.body, /Analyste/);
+    assert.match(r.body, /╭─ Fiabilité/);
+    assert.match(r.body, /╭─ Cohérence/);
+    assert.match(r.body, /\d+\/100/);
+    assert.doesNotMatch(r.body, /\x1b/);
+    assert.equal(r.headers.get("x-accel-buffering"), "no");
+  }
+});
+
+test("curl -F : type vérifié par extension ET signature, taille, champ, et GET /verifier = mode d'emploi", async () => {
+  const exe = await envoyerFichier("/verifier?plain", "virus.exe", Buffer.from("MZ..."));
+  assert.equal(exe.status, 415);
+  assert.match(exe.body, /Format non pris en charge/);
+  const faux = await envoyerFichier("/verifier?plain", "faux.pdf", Buffer.from("pas un pdf"));
+  assert.equal(faux.status, 415);
+  assert.match(faux.body, /ne correspond pas/);
+  const binaire = await envoyerFichier("/verifier?plain", "binaire.txt", Buffer.from([0x41, 0x00, 0x42]));
+  assert.equal(binaire.status, 415);
+  const fauxDocx = await envoyerFichier("/verifier?plain", "faux.docx", Buffer.from("PK\x03\x04rien"));
+  assert.equal(fauxDocx.status, 415);
+  const gros = await envoyerFichier("/verifier?plain", "gros.txt", Buffer.alloc(10 * 1024 * 1024 + 10, 0x61));
+  assert.equal(gros.status, 413);
+  assert.match(gros.body, /10 Mo/);
+  const champ = await envoyerFichier("/verifier?plain", "a.txt", Buffer.from(TEXTE), { champ: "file" });
+  assert.equal(champ.status, 400);
+  assert.match(champ.body, /fichier/);
+  const vide = await envoyerFichier("/verifier?plain", "vide.txt", Buffer.alloc(0));
+  assert.equal(vide.status, 400);
+  const usage = await curl("/verifier?plain");
+  verifierEcran(usage);
+  assert.match(usage.body, /curl -F fichier=@rapport\.pdf/);
+});
+
+test("curl -F : limite d'analyses par IP (DOCAGENT_RATE_ANALYZE), refus en texte", async () => {
+  const from = "203.0.113.90";
+  let r;
+  for (let i = 0; i < 12; i++) {
+    r = await envoyerFichier("/verifier?plain", "a.txt", Buffer.from(TEXTE), { from });
+    if (r.status === 429) break;
+  }
+  assert.equal(r.status, 429);
+  assert.match(r.type, /^text\/plain/);
+  assert.match(r.body, /Trop de demandes/);
+});
+
+test("web : /api/ia/verifier extrait le texte et renvoie le même flux que /analyze", async () => {
+  const r = await envoyerFichier("/api/ia/verifier", "rapport.docx", await docxMinimal(TEXTE), { ua: "Mozilla/5.0" });
+  assert.equal(r.status, 200);
+  assert.match(r.type, /text\/event-stream/);
+  const evts = r.body.split("\n\n").filter(Boolean).map((l) => JSON.parse(l.replace(/^data: /, "")));
+  assert.equal(evts[0].type, "document");
+  assert.equal(evts[0].nom, "rapport.docx");
+  assert.ok(evts[0].texte.includes("1200 euros"));
+  assert.ok(evts.some((e) => e.type === "agent_done" && e.agent === "fiabilite"));
+  assert.equal(evts.at(-1).type, "done");
+  const json = await envoyerFichier("/api/ia/verifier?format=json", "a.md", Buffer.from(TEXTE), { ua: "Mozilla/5.0" });
+  assert.equal(JSON.parse(json.body).document.format, "texte");
+  const refus = await envoyerFichier("/api/ia/verifier", "x.exe", Buffer.from("MZ"), { ua: "Mozilla/5.0" });
+  assert.equal(refus.status, 415);
+  assert.match(JSON.parse(refus.body).error, /Format/);
+});
+
+// ───────────────────────── Page /docagent ─────────────────────────
+
+test("/docagent/ : page, widget et polices auto-hébergées servis, sans nom de machine ni police Google", async () => {
+  for (const [p, type] of [["/docagent/", /text\/html/], ["/docagent/docagent-widget.js", /javascript/], ["/docagent/fonts/montserrat-latin-400-normal.woff2", /font\/woff2/]]) {
+    const r = await curl(p, { ua: "Mozilla/5.0" });
+    assert.equal(r.status, 200, p);
+    assert.match(r.type, type, p);
+    assert.equal(r.headers["cache-control"], "no-store");
+  }
+  const page = (await curl("/docagent/", { ua: "Mozilla/5.0" })).body;
+  const widget = (await curl("/docagent/docagent-widget.js", { ua: "Mozilla/5.0" })).body;
+  for (const t of [page, widget]) {
+    assert.doesNotMatch(t, /terminator|served_by|serveurs|fonts\.googleapis/i);
+    assert.doesNotMatch(t, /[—–]/, "pas de tiret long");
+  }
+  assert.match(page, /id="fichier"[^>]*accept="\.txt,\.md,\.pdf,\.docx/);
+  assert.match(page, /data-theme/);
+  assert.match(widget, /analyzeFile/);
+});
+
+test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F, Windows, ?plain", async () => {
+  const id = premiereSession().id.slice(0, 8);
+  for (const p of ["/", "/aide"]) {
+    const r = await curl(`${p}?plain`);
+    verifierEcran(r);
+    for (const attendu of [`curl ${SITE}/spots`, `curl ${SITE}/spots/anglet-les-cavaliers`, `curl ${SITE}/sessions`,
+      `curl ${SITE}/session/${id}`, `curl ${SITE}/stats`, `curl ${SITE}/vague`, `curl ${SITE}/sessions \\`,
+      '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "curl -F fichier=@rapport.pdf \\", `${SITE}/verifier`,
+      "curl.exe", "?plain"])
+      assert.ok(r.body.includes(attendu), `${p} devrait contenir « ${attendu} »`);
+  }
+  const aide = (await curl("/aide?plain")).body;
+  for (const v of ["claire ou trouble", "oui ou non", "bodyboard", "AAAA-MM-JJ", "de 1 à 600"]) assert.ok(aide.includes(v), v);
 });

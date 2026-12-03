@@ -14,6 +14,20 @@ import { aiStatus, withMetrics, privacySummary, Cancelled } from "./llm.js";
 export const DEFAULT_AGENTS = ["analyste", "correcteur", "coherence", "structureur", "fiabilite", "synthese"];
 
 /**
+ * Ce que fait chaque agent, pour le site et curl. En public, on montre des rôles, jamais des machines.
+ * « verification » n'est pas un agent à part : c'est le second modèle qui relit cohérence et fiabilité.
+ */
+export const ROLES = [
+  { id: "analyste", label: "Analyste", role: "Lit le document en premier", pendant: "repère le type de document, le sujet, le public et les sections ; les autres agents partent de son analyse" },
+  { id: "structureur", label: "Structureur", role: "Extrait les données", pendant: "relève les champs, les dates et les actions à faire (qui, quoi, quand)" },
+  { id: "coherence", label: "Cohérence", role: "Cherche les contradictions", pendant: "compare chiffres, dates et affirmations entre eux et avec la base de connaissances ; refait les calculs" },
+  { id: "fiabilite", label: "Fiabilité", role: "Note la fiabilité", pendant: "note sources, précision des chiffres, neutralité du ton, nuance et cohérence, de 0 à 10 chacun" },
+  { id: "correcteur", label: "Correcteur", role: "Corrige la langue", pendant: "corrige orthographe, grammaire et style, sans changer le sens" },
+  { id: "synthese", label: "Synthèse", role: "Résume", pendant: "résume le texte corrigé en une phrase et quelques points clés" },
+  { id: "verification", label: "Vérification croisée", role: "Donne un second avis", pendant: "un second modèle relit les alertes de cohérence et note la fiabilité de son côté ; l'écart entre les deux avis mesure l'incertitude" },
+];
+
+/**
  * @param {string} text
  * @param {{ agents?: string[], kb?: import("./rag.js").KnowledgeBase, onEvent?: (e: object) => void, signal?: AbortSignal }} opts
  *   signal : annule l'analyse (client déconnecté) ; les appels en cours aux modèles sont interrompus.

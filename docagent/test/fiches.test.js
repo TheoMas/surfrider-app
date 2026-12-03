@@ -224,14 +224,17 @@ test("curl / renvoie l'accueil en texte (et non la page de démo HTML), en moins
   assert.equal(r.status, 200);
   assert.match(r.type, /^text\/plain; charset=utf-8/);
   assert.doesNotMatch(r.body, /<html|<!doctype/i);
-  assert.match(r.body, /Commandes/);
+  assert.match(r.body, /copier-coller une commande/);
   for (const l of r.body.split("\n")) assert.ok(termMod.sansAnsi(l).length <= 80, `ligne trop longue : « ${termMod.sansAnsi(l)} »`);
   const plain = await brut("/?plain", { "User-Agent": "curl/8.5.0" });
   assert.doesNotMatch(plain.body, /\x1b\[/);
 });
 
-test("un navigateur reçoit la page HTML ; curl et wget sur /api reçoivent du JSON (healthcheck)", async () => {
-  const nav = await brut("/", { "User-Agent": "Mozilla/5.0", Accept: "text/html" });
+test("un navigateur sur / va vers /docagent/ (302) ; curl et wget sur /api reçoivent du JSON (healthcheck)", async () => {
+  const racine = await new Promise((ok) => http.get(`${base}/`, { headers: { "User-Agent": "Mozilla/5.0", "X-Forwarded-For": ip() } }, (res) => { res.resume(); ok(res); }));
+  assert.equal(racine.statusCode, 302);
+  assert.equal(racine.headers.location, "/docagent/");
+  const nav = await brut("/docagent/", { "User-Agent": "Mozilla/5.0", Accept: "text/html" });
   assert.match(nav.type, /text\/html/);
   for (const ua of ["curl/8.5.0", "Wget/1.21.4"]) {
     const r = await brut("/api/fiches/spots", { "User-Agent": ua });
