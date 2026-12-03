@@ -371,7 +371,9 @@ export const fiabilite = {
     const sources = count(/https?:\/\/|selon |d'après |source\s*:|étude|rapport de/gi);
     const chiffres = count(/\d+([.,]\d+)?\s?%|\d{3,}/g);
     const emotion = count(/!|\b[A-ZÀ-Ý]{4,}\b|choquant|incroyable|scandale|urgent|vérité cachée/g);
-    const absolus = count(/\b(toujours|jamais|tous|personne|100 ?%|aucun doute|prouvé)\b/gi);
+    // Pas de \b : il n'y a pas de frontière de mot entre « % » et une espace, ni après « é » (hors Unicode),
+    // donc « 100 % » et « prouvé » n'étaient jamais comptés. Bornes explicites en lettres Unicode.
+    const absolus = count(/(?<![\p{L}\d])(toujours|jamais|tous|personne|100 ?%|aucun doute|prouv[eé](?:e?s?)?)(?![\p{L}\d])/giu);
     const c = (id, score, justification) => ({ id, nom: defCritere(id).nom, poids: defCritere(id).poids, score: clamp10(score), ecart: null, avis: [], justification, extraits: [] });
     const criteres = [
       c("sources", sources ? 4 + sources * 2 : 2, `${sources} indice(s) de source trouvés`),

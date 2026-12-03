@@ -166,7 +166,7 @@ app.post("/api/ia/rapport", analyser, async (req, res) => {
   if (inconnus.length) return res.status(400).json({ error: "Spot inconnu.", details: inconnus });
   const rapport = publicFiche(await genererRapport(db, { ...v.data, signal: annulable(res) }));
   if (req.query.format === "md") {
-    res.attachment(`rapport-surfrider-${rapport.cree_le.slice(0, 10)}.md`);
+    res.attachment(`rapport-surfrider-${rapport.date_locale}.md`);
     return res.type("text/markdown; charset=utf-8").send(rapportMarkdown(rapport));
   }
   res.json(rapport);

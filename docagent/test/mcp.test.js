@@ -88,7 +88,10 @@ test("lister_spots et conditions_spot : spots proches d'une ville, attribution O
   const c = await client();
   const { data } = await appel(c, "lister_spots", { ville: "anglet", limite: 3 });
   assert.equal(data.spots.length, 3);
-  assert.equal(data.spots[0].ville, "Anglet");
+  assert.deepEqual(data.spots.map((s) => s.ville), ["Anglet", "Anglet", "Anglet"], "les spots de la ville d'abord");
+  const tous = await appel(c, "lister_spots", { ville: "Anglet", limite: 6 });
+  assert.equal(tous.data.spots.filter((s) => s.ville === "Anglet").length, 4);
+  assert.notEqual(tous.data.spots[4].ville, "Anglet", "puis les voisins");
   assert.match(data.attribution, /Open-Meteo/);
   const inconnue = await appel(c, "lister_spots", { ville: "Brest" });
   assert.ok(inconnue.erreur);

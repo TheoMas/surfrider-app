@@ -36,6 +36,7 @@ export function redactionGabarit(b) {
   }
   const signal = Object.entries(b.pollution).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]);
   const top = b.par_spot[0];
+  const repetes = b.par_spot.filter((s) => Object.values(s.pollution).some((n) => n > 1)).map((s) => s.nom);
   const constats = [
     `${b.sessions} session(s) vérifiée(s), ${b.heures_dans_l_eau} h passées dans l'eau.`,
     `Spot le plus fréquenté : ${top.nom} (${top.ville}), ${top.sessions} session(s).`,
@@ -47,10 +48,11 @@ export function redactionGabarit(b) {
   ];
   return {
     titre: `Rapport Surfrider ${p}`,
-    resume: `${b.sessions} sessions sur ${b.par_spot.length} spot(s) ${p}. ${signal.length ? "Des pollutions ont été signalées." : "Aucune pollution signalée."} ${QUALITE_SAISON}`,
+    resume: `${b.sessions} session(s) sur ${b.par_spot.length} spot(s) ${p}. ${signal.length ? "Des pollutions ont été signalées." : "Aucune pollution signalée."} ${QUALITE_SAISON}`,
     constats,
     recommandations: [
-      ...(signal.length ? [`Faire vérifier les spots aux signalements répétés (${b.par_spot.filter((s) => Object.values(s.pollution).some((n) => n > 1)).map((s) => s.nom).join(", ") || "aucun pour l'instant"}).`] : []),
+      ...(repetes.length ? [`Faire vérifier les spots aux signalements répétés : ${repetes.join(", ")}.`] : []),
+      ...(signal.length && !repetes.length ? ["Suivre les spots où une pollution a été signalée, pour voir si elle se répète."] : []),
       "Continuer la collecte hors saison balnéaire, quand les contrôles officiels s'arrêtent.",
     ],
   };
@@ -86,6 +88,7 @@ export async function genererRapport(db, { du, au, spots = [], signal } = {}) {
   return {
     id: crypto.randomUUID(),
     cree_le: new Date().toISOString(),
+    date_locale: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }), // AAAA-MM-JJ à Paris
     filtres: { du: du ?? null, au: au ?? null, spots },
     chiffres: bilan,
     ...redaction,
@@ -100,7 +103,7 @@ export function rapportMarkdown(r) {
   const lignes = [
     `# ${r.titre}`,
     "",
-    `_Généré le ${r.cree_le.slice(0, 10)} à partir de ${c.sessions} fiche(s) vérifiée(s). ${r.run.mode === "ia" ? "Rédaction : modèle local." : "Rédaction automatique sans modèle."}_`,
+    `_Généré le ${r.date_locale} à partir de ${c.sessions} fiche(s) vérifiée(s). ${r.run.mode === "ia" ? "Rédaction : modèle local." : "Rédaction automatique sans modèle."}_`,
     "",
     "## Résumé",
     "",

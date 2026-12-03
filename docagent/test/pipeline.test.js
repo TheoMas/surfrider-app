@@ -46,6 +46,15 @@ test("un texte sensationnaliste obtient un score de fiabilité bas", async () =>
   assert.equal(f.verdict, "douteux");
 });
 
+test("les formulations absolues sont comptées, y compris « 100 % », « prouvé » et les majuscules", async () => {
+  const nuance = async (t) => (await runPipeline(t, { agents: ["fiabilite"] })).results.fiabilite.criteres.find((c) => c.id === "nuance").justification;
+  assert.match(await nuance("Une étude PROUVE que 100 % des plages sont contaminées."), /^2 formulation/);
+  assert.match(await nuance("C'est prouvé, 100% sûr."), /^2 formulation/);
+  assert.match(await nuance("Une prouvée, des prouvés."), /^2 formulation/);
+  // Pas de faux positif dans un mot plus long.
+  assert.match(await nuance("Une toux, des tousseurs, une approuvée."), /^0 formulation/);
+});
+
 test("le RAG retrouve le bon passage", () => {
   const kb = new KnowledgeBase();
   kb.add("regles", "La salle B12 accueille 30 personnes maximum.\n\nLe budget doit être validé par la direction.");

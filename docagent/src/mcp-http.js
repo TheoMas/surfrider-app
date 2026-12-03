@@ -111,13 +111,16 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, limites }) {
       annotations: lecture,
     },
     async ({ ville, lat, lon, limite = 10 }) => {
-      let pos = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : {};
-      if (!pos.lat && ville) {
-        const ref = db.listSpots().find((s) => strip(s.ville).includes(strip(ville)));
-        if (!ref) return erreur(`Aucun spot connu à « ${ville} ».`, { villes: [...new Set(db.listSpots().map((s) => s.ville))] });
-        pos = { lat: ref.lat, lon: ref.lon };
-      }
-      return json({ spots: db.listSpots(pos).slice(0, limite), attribution: ATTRIBUTION });
+      if (Number.isFinite(lat) && Number.isFinite(lon)) return json({ spots: db.listSpots({ lat, lon }).slice(0, limite), attribution: ATTRIBUTION });
+      if (!ville) return json({ spots: db.listSpots().slice(0, limite), attribution: ATTRIBUTION });
+      const tous = db.listSpots();
+      const dansVille = tous.filter((s) => strip(s.ville).includes(strip(ville)));
+      if (!dansVille.length) return erreur(`Aucun spot connu à « ${ville} ».`, { villes: [...new Set(tous.map((s) => s.ville))] });
+      // Les spots de la ville d'abord, puis les voisins, triés depuis le centre de la ville.
+      const centre = { lat: dansVille.reduce((a, s) => a + s.lat, 0) / dansVille.length, lon: dansVille.reduce((a, s) => a + s.lon, 0) / dansVille.length };
+      const ids = new Set(dansVille.map((s) => s.id));
+      const tries = db.listSpots(centre);
+      return json({ spots: [...tries.filter((s) => ids.has(s.id)), ...tries.filter((s) => !ids.has(s.id))].slice(0, limite), attribution: ATTRIBUTION });
     }
   );
 
