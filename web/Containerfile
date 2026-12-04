@@ -1,12 +1,16 @@
 # Image du front (Next.js 16, sortie standalone) pour la stack surf (podman).
 # Construite depuis la RACINE du dépôt (context: app, dockerfile: web/Containerfile) : le front
-# importe docagent/src/surf-heuristiques.js pour remplir une fiche hors ligne, sans modèle.
+# importe docagent/src/surf-heuristiques.js (fiche hors ligne, sans modèle) et
+# docagent/src/surf-commun.js (formats, libellés, bornes du brouillon partagés avec curl et le MCP).
+# La page /verifier importe docagent/seed/exemples-fiabilite.json (les 3 exemples préparés).
 FROM docker.io/library/node:24.23.0-alpine3.23 AS build
 WORKDIR /app
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci
 COPY web/ web/
 COPY docagent/src/surf-heuristiques.js docagent/src/surf-heuristiques.js
+COPY docagent/src/surf-commun.js docagent/src/surf-commun.js
+COPY docagent/seed/exemples-fiabilite.json docagent/seed/exemples-fiabilite.json
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd web && npm run build
 

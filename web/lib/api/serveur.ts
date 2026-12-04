@@ -37,3 +37,17 @@ export const spot = (id: string) => lire<SpotDetail>(`/api/fiches/spots/${encode
 export const sessions = (opts: { spot?: string; limit?: number } = {}) => lire<Session[]>(`/api/fiches/sessions${q(opts)}`).then((r) => r ?? []);
 export const session = (id: string) => lire<Session>(`/api/fiches/sessions/${encodeURIComponent(id)}`);
 export const stats = () => lire<Stats>("/api/fiches/stats");
+
+/** Nom d'un spot pour le titre de page (mis en cache : il ne change pas). null si inconnu ou injoignable. */
+export async function nomSpot(id: string): Promise<string | null> {
+  "use cache";
+  const s = await spot(id); // une panne lève une erreur : elle n'est pas mise en cache
+  return s?.nom ?? null;
+}
+
+/** Date et spot d'une fiche pour le titre de page (une fiche ne change pas de date). */
+export async function enteteSession(id: string): Promise<{ date: string; spot: string } | null> {
+  "use cache";
+  const s = await session(id);
+  return s ? { date: s.date, spot: s.spot_nom ?? s.spot_id } : null;
+}

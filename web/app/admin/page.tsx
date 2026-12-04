@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { TableauDeBord } from "@/components/admin/TableauDeBord";
 
-export const metadata: Metadata = { title: "Tableau de bord Surfrider", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Tableau de bord", robots: { index: false, follow: false } };
 
 export default function PageAdmin() {
   return (

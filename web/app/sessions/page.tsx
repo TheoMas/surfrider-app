@@ -15,7 +15,7 @@ export default function PageMesSessions() {
           <h1 className="sf-h1">Mes sessions</h1>
           <Link href="/session/nouvelle" className="sf-btn sf-btn--a11y">Nouvelle session</Link>
         </div>
-        <p className="sf-small mb-s4 text-navy/70">
+        <p className="sf-small mb-s4 text-texte-doux">
           Sans compte : l&apos;appli reconnaît cet appareil par un identifiant anonyme, gardé dans le navigateur.
         </p>
         <MesSessions />

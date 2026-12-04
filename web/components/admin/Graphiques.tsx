@@ -16,13 +16,13 @@ export function BarresVerticales({ donnees, unite, titre }: { donnees: Array<{ e
           return (
             <g key={d.etiquette}>
               <rect x={x} y={H - bas - h} width={largeur * 0.7} height={h} fill="var(--sf-blue)" rx={2} />
-              <text x={x + largeur * 0.35} y={H - bas - h - 6} textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--sf-navy)">{d.valeur}</text>
-              <text x={x + largeur * 0.35} y={H - bas + 18} textAnchor="middle" fontSize="12" fill="var(--sf-navy)">{d.etiquette}</text>
+              <text x={x + largeur * 0.35} y={H - bas - h - 6} textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--sf-text)">{d.valeur}</text>
+              <text x={x + largeur * 0.35} y={H - bas + 18} textAnchor="middle" fontSize="12" fill="var(--sf-text)">{d.etiquette}</text>
             </g>
           );
         })}
       </svg>
-      <figcaption className="sf-micro text-navy/70">{titre} ({unite})</figcaption>
+      <figcaption className="sf-micro text-texte-doux">{titre} ({unite})</figcaption>
     </figure>
   );
 }
@@ -52,7 +52,7 @@ export function PollutionParSpot({ lignes }: { lignes: Array<{ nom: string; dech
           );
         })}
       </ul>
-      <figcaption className="sf-micro text-navy/70">Signalements de pollution par spot (nombre de sessions)</figcaption>
+      <figcaption className="sf-micro text-texte-doux">Signalements de pollution par spot (nombre de sessions)</figcaption>
     </figure>
   );
 }

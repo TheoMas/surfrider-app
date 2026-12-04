@@ -13,6 +13,9 @@ export type Conditions = {
   air_c?: number | null;
   code_meteo?: number | null;
   recu_le: string;
+  /** Heure de la dernière réponse reçue de l'API marine (houle, eau) et de l'API météo (vent, air), si DocAgent les donne. */
+  marine_recu_le?: string | null;
+  meteo_recu_le?: string | null;
 } | null;
 
 export type Spot = {
@@ -60,7 +63,7 @@ export type Session = {
   pollution: Pollution;
   commentaire: string | null;
   conditions: Conditions;
-  source: "web" | "pwa" | "curl" | "mcp";
+  source: "web" | "pwa" | "curl" | "mcp" | "demo";
   statut: "verifiee" | "non_verifiee";
   cree_le: string;
 };
@@ -75,6 +78,8 @@ export type Stats = {
   sessions: number;
   heures_dans_l_eau: number;
   non_verifiees: number;
+  /** Fiches de démonstration, exclues des chiffres ci-dessus (si DocAgent le renvoie). */
+  demo?: number;
   par_spot: Array<{ id: string; nom: string; ville: string; sessions: number; heures: number; dechets: number; eau_trouble: number; odeur: number; mousse_ou_irisation: number }>;
   par_mois: Array<{ mois: string; sessions: number; heures: number }>;
 };
@@ -108,5 +113,39 @@ export type Brouillon = {
   manquants: Array<{ champ: string; question: string }>;
   anomalies: Array<{ champ: string; message: string }>;
   donnees_sensibles: string | null;
+  run?: { mode: "ia" | "dégradé"; reason: string | null; ms: number };
+};
+
+/** Un critère de fiabilité (POST /api/ia/fiabilite). */
+export type CritereFiabilite = {
+  id: string;
+  nom: string;
+  poids: number;
+  score: number; // sur 10
+  ecart: number | null;
+  avis: Array<{ par: string; score: number; justification: string }>;
+  justification: string;
+  extraits: string[];
+};
+
+export type Fiabilite = {
+  id: string;
+  fiabilite: {
+    score_global: number; // sur 100
+    verdict: string;
+    incertitude_points: number | null;
+    avis_independants: number;
+    criteres: CritereFiabilite[];
+    incertitudes: string[];
+    methode: string;
+  } | null;
+  run?: { mode?: string; reason?: string | null; ms?: number } | null;
+};
+
+export type Modification = { avant: string; apres: string; raison: string };
+export type ReponseChat = {
+  reponse: string;
+  modifications: Modification[];
+  ecartees: number;
   run?: { mode: "ia" | "dégradé"; reason: string | null; ms: number };
 };

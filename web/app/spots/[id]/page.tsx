@@ -3,10 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConditionsSpot } from "@/components/ConditionsSpot";
-import { CarteSession } from "@/components/sessions/CarteSession";
+import { DernieresSessions, DernieresSessionsSquelette } from "@/components/sessions/DernieresSessions";
 import * as serveur from "@/lib/api/serveur";
+import { POLLUTIONS } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Spot" };
+export async function generateMetadata({ params }: PageProps<"/spots/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const nom = await serveur.nomSpot(id).catch(() => null);
+  return nom
+    ? { title: `Spot ${nom}`, description: `${nom} : houle, vent et eau du moment, qualité officielle de l'eau, dernières sessions et pollution observée.` }
+    : { title: "Spot" };
+}
 
 const QUALITE: Record<string, string> = { excellente: "Excellente", bonne: "Bonne", suffisante: "Suffisante", insuffisante: "Insuffisante" };
 
@@ -28,12 +35,12 @@ async function Spot({ params }: { params: PageProps<"/spots/[id]">["params"] }) 
   return (
     <>
       <section className="sf-container py-s6">
-        <p className="sf-caption uppercase text-blue">{s.ville}</p>
+        <p className="sf-caption uppercase text-accent">{s.ville}</p>
         <h1 className="sf-h1 mb-s5">{s.nom}</h1>
         <div className="grid gap-s5 lg:grid-cols-2">
           <div className="space-y-s3">
             <h2 className="sf-h3">Conditions</h2>
-            <ConditionsSpot conditions={s.conditions} />
+            <ConditionsSpot conditions={s.conditions} detail />
             {s.conditions?.maree && (s.conditions.maree.pleine_mer || s.conditions.maree.basse_mer) && (
               <p className="sf-small">
                 Marée (indicative) : pleine mer {s.conditions.maree.pleine_mer ?? "—"}, basse mer {s.conditions.maree.basse_mer ?? "—"}
@@ -45,9 +52,9 @@ async function Spot({ params }: { params: PageProps<"/spots/[id]">["params"] }) 
             <p>
               Classement officiel :{" "}
               <strong>{s.qualite_officielle ? QUALITE[s.qualite_officielle] : "non disponible"}</strong>
-              {s.site_officiel && <span className="text-navy/70"> (site « {s.site_officiel} »)</span>}
+              {s.site_officiel && <span className="text-texte-doux"> (site « {s.site_officiel} »)</span>}
             </p>
-            <p className="sf-small text-navy/70">
+            <p className="sf-small text-texte-doux">
               Les prélèvements officiels n&apos;ont lieu qu&apos;en saison balnéaire. Les signalements des surfeurs couvrent toute l&apos;année.
             </p>
           </div>
@@ -57,15 +64,15 @@ async function Spot({ params }: { params: PageProps<"/spots/[id]">["params"] }) 
 
       <section aria-labelledby="signalements" className="bg-blue py-s6 text-white">
         <div className="sf-container">
-          <h2 id="signalements" className="sf-h2 mb-s4">Pollution signalée</h2>
+          <h2 id="signalements" className="sf-h2 mb-s4">Pollution observée</h2>
           {total === 0 ? (
             <p>Aucun signalement dans les dernières sessions.</p>
           ) : (
             <dl className="grid grid-cols-2 gap-s3 sm:grid-cols-4">
-              {([["dechets", "Déchets"], ["eau_trouble", "Eau trouble"], ["odeur", "Odeur"], ["mousse_ou_irisation", "Mousse, irisation"]] as const).map(([k, l]) => (
-                <div key={k}>
-                  <dt className="sf-caption uppercase text-white/80">{l}</dt>
-                  <dd className="sf-h2">{signale[k]}</dd>
+              {POLLUTIONS.map((p) => (
+                <div key={p.cle}>
+                  <dt className="sf-caption uppercase text-white/80">{p.libelle}</dt>
+                  <dd className="sf-h2">{signale[p.cle as keyof typeof signale] ?? 0}</dd>
                 </div>
               ))}
             </dl>
@@ -77,13 +84,9 @@ async function Spot({ params }: { params: PageProps<"/spots/[id]">["params"] }) 
       <section aria-labelledby="dernieres" className="bg-mist py-s6">
         <div className="sf-container">
           <h2 id="dernieres" className="sf-h2 mb-s4">Dernières sessions</h2>
-          {s.dernieres_sessions.length === 0 ? (
-            <p>Pas encore de session ici. <Link href={`/session/nouvelle?spot=${s.id}`}>Soyez la première ou le premier.</Link></p>
-          ) : (
-            <ul className="grid gap-s3 sm:grid-cols-2 lg:grid-cols-3">
-              {s.dernieres_sessions.map((x) => <li key={x.id}><CarteSession s={x} avecSpot={false} /></li>)}
-            </ul>
-          )}
+          <Suspense fallback={<DernieresSessionsSquelette />}>
+            <DernieresSessions spot={s.id} avecSpot={false} />
+          </Suspense>
         </div>
       </section>
     </>
