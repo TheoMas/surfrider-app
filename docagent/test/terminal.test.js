@@ -535,8 +535,8 @@ test("/docagent/ : page, widget et polices auto-hébergées servis, sans nom de 
   assert.match(page, /class="mesures"/);
   // Bouton de thème : icône seule, nom accessible et état.
   assert.match(page, /id="theme"[^>]*aria-pressed="false"[^>]*aria-label="Thème sombre"/);
-  assert.match(page, /<svg class="lune"[^>]*aria-hidden="true"/);
-  assert.match(page, /<svg class="soleil"[^>]*aria-hidden="true"/);
+  assert.match(page, /<svg class="sf-lune"[^>]*aria-hidden="true"/);
+  assert.match(page, /<svg class="sf-soleil"[^>]*aria-hidden="true"/);
 });
 
 test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F, Windows, ?plain", async () => {
