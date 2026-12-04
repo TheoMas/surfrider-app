@@ -17,7 +17,7 @@ Une seule base de fiches, quatre façons d'y accéder :
 | Face | Adresse | Pour qui |
 |---|---|---|
 | **Site web et PWA** | `/` (spots, mes sessions, nouvelle session, Info ou intox, assistant, tableau de bord) | téléphone d'abord, fonctionne hors ligne |
-| **Vérifier un document** | `/docagent` | dépôt d'un document, vérifié par plusieurs agents d'IA |
+| **Vérifier un document** | `/admin/documents` (ex-`/docagent`, compte équipe) | dépôt d'un document, vérifié par plusieurs agents d'IA |
 | **Version terminal** | `curl https://surfrider-app.nirox-server.com` | texte sur 80 colonnes, en couleurs, sans navigateur |
 | **Serveur MCP** | `/mcp` (jeton bearer) | un assistant d'IA (Claude, autre client MCP) lit les spots et enregistre une fiche après confirmation |
 
@@ -50,6 +50,87 @@ Une seule base de fiches, quatre façons d'y accéder :
 
 Détail des agents et de la robustesse : [api/README.md](api/README.md). Détail du front et du
 mode hors ligne : [web/README.md](web/README.md).
+
+## Pour le jury : où trouver chaque rendu
+
+| Défi | Rendu |
+|---|---|
+| Sujet national Surfrider | ce README, site en ligne https://surfrider-app.nirox-server.com |
+| DocAgent | [section DocAgent](#docagent--vérifier-et-améliorer-un-document) ; identifiants de test dans le formulaire de rendu |
+| Info ou intox ? | [section Info ou intox](#info-ou-intox--démonstration-et-présentation) : site, démonstration sur 3 exemples, présentation |
+| IA qu'à demander | [section MCP](#brancher-un-assistant-dia-mcp) ; jeton de test dans le formulaire de rendu |
+| curl-moi ça | [section Version terminal](#version-terminal-curl) |
+| Frugal AI | [fiche technique](FICHE-FRUGAL.md), [tester hors connexion](#frugal-ai--tester-hors-connexion), vidéo dans le formulaire de rendu ([script](VIDEO-FRUGAL.md)) |
+
+## DocAgent : vérifier et améliorer un document
+
+Démonstration en ligne :
+
+- **Analyse d'un document** : https://surfrider-app.nirox-server.com/admin/documents (compte équipe ;
+  **identifiants de test dans le formulaire de rendu**, jamais dans ce dépôt). Déposer un PDF, un Word ou un
+  texte : six agents l'analysent (analyste, correcteur, cohérence, structureur, fiabilité, synthèse), puis un
+  second modèle relit les alertes de cohérence. Rapport exportable en Markdown ou JSON.
+- **Assistant en langage naturel** : https://surfrider-app.nirox-server.com/assistant (sans compte). Coller un
+  texte, demander « Corrige les fautes du deuxième paragraphe » ou « Raccourcis l'introduction » : les
+  modifications s'affichent en avant/après et ne s'appliquent qu'après validation, puis export du résultat.
+- **Rapport structuré à partir des données de l'application** : tableau de bord Surfrider (`/admin`, compte
+  équipe), « Générer le rapport » sur les fiches de session.
+
+Architecture et technologies : voir [Architecture](#architecture) et [api/README.md](api/README.md)
+(Node 24, Express 5, SQLite, zod ; modèles gpt-oss-20b et gpt-oss-120b servis par llama.cpp sur une
+machine de l'équipe ; repli sans modèle par heuristiques).
+
+## Info ou intox ? Démonstration et présentation
+
+**Site à tester** : https://surfrider-app.nirox-server.com/verifier (sans compte). Coller un texte, ou
+cliquer sur l'un des trois exemples préparés.
+
+**Présentation** (fonctionnalités, méthode, formule, seuils, limites) :
+https://surfrider-app.nirox-server.com/methode#info-ou-intox
+
+**Méthode en bref** : avant tout modèle, l'appli relève des indices (appels à partager, mots d'urgence ou de
+complot, majuscules, mots absolus, mentions de sources, chiffres). Deux modèles indépendants notent ensuite
+cinq critères de 0 à 10, en citant les phrases du texte : sources (poids 3), précision des chiffres (2), ton
+neutre (2), cohérence (2), nuance (1). Score sur 100 = moyenne pondérée. **Incertitude** = demi-écart moyen
+entre les deux modèles ; si le score plus ou moins la marge franchit un seuil (45, 70), l'appli ne tranche
+pas : « à vérifier (les modèles divergent) ».
+
+**Démonstration sur les trois exemples** (site en ligne, 4 décembre 2026) :
+
+| Exemple | Type | Score | Verdict | Marge | Ce qui fait la note |
+|---|---|---|---|---|---|
+| Le classement officiel des eaux de baignade | information fiable | 84/100 | plutôt fiable | ± 3 | source précise (directive 2006/7/CE), ton neutre, nuancé |
+| « URGENT !!! … 100 % des plages contaminées … les autorités cachent la vérité » | information trompeuse | 13/100 | douteux | ± 11 | aucune source, « étude secrète », majuscules, complot, généralisation |
+| Surfer après de fortes pluies | cas difficile à vérifier | 48/100 | à vérifier | ± 2 | raisonnement plausible et posé, mais aucune source ni chiffre |
+
+Les notes varient de quelques points d'un essai à l'autre : le verdict compte plus que le chiffre exact. Les
+modèles ne vérifient pas les faits sur Internet ; l'outil aide à exercer son esprit critique, il ne dit pas le
+vrai ou le faux.
+
+## Frugal AI : tester hors connexion
+
+Fiche technique : [FICHE-FRUGAL.md](FICHE-FRUGAL.md). Mesures : https://surfrider-app.nirox-server.com/methode
+
+**Sur un téléphone** (Android Chrome ou iPhone Safari) :
+
+1. Ouvrir https://surfrider-app.nirox-server.com une fois **avec réseau**, puis l'installer : menu du
+   navigateur → « Ajouter à l'écran d'accueil ». Ouvrir « Nouvelle session » une fois (les spots et la page
+   sont mis en cache).
+2. Passer en **mode avion**, fermer puis rouvrir l'appli depuis l'écran d'accueil : elle s'ouvre.
+3. « Nouvelle session » → écrire un récit, par exemple *« 2 h ce matin aux Cavaliers à Anglet, eau trouble,
+   des sacs plastique, une vingtaine de surfeurs »* → « Préparer la fiche » : la fiche est préparée **dans le
+   téléphone**, sans IA ni réseau (spot, durée, pollution, fréquentation remplis ; les questions de relance
+   s'affichent).
+4. « Confirmer l'envoi » → « Fiche gardée sur le téléphone » ; le bandeau indique « Hors ligne · 1 fiche en
+   attente, envoi dès que possible ».
+5. Couper le mode avion : la fiche part toute seule, une seule fois (identifiant client, pas de doublon), et
+   apparaît dans « Mes sessions ».
+
+**Sur un ordinateur** (Chrome) : ouvrir le site, puis DevTools → Application → Service workers (actif) ;
+onglet Réseau → « Hors connexion », recharger « Nouvelle session » et refaire les étapes 3 à 5.
+
+**Sans aucun modèle d'IA** (repli) : `cd api && npm run offline` lance l'API en heuristiques seules ; le
+récit → fiche, la fiabilité et la correction répondent quand même, en le signalant.
 
 ## Démarrer en local
 
@@ -227,11 +308,11 @@ sont décrits dans [api/README.md](api/README.md).
 | Défi | Où le voir |
 |---|---|
 | Sujet national Surfrider | site web et PWA, fiches de session, tableau de bord et rapport Surfrider |
-| DocAgent | `/docagent`, `/assistant`, `curl -F … /verifier` : agents spécialisés, modèle relecteur, export |
+| DocAgent | `/admin/documents` (compte équipe), `/assistant`, `curl -F … /verifier` (jeton) : agents spécialisés, modèle relecteur, export |
 | Info ou intox ? | `/verifier`, outil MCP `verifier_fiabilite` : score, critères, incertitude |
 | IA qu'à demander | serveur MCP HTTP `/mcp` (préparer puis confirmer une fiche) |
 | curl-moi ça | version terminal : accueil, spots, sessions, stats, vague, `POST /sessions` |
-| Frugal AI | PWA hors ligne, heuristiques sans modèle dans le téléphone, mesures sur `/methode` |
+| Frugal AI | PWA hors ligne, heuristiques sans modèle dans le téléphone, mesures sur `/methode`, [fiche technique](FICHE-FRUGAL.md) |
 | Copilote responsable | mode dégradé sans IA, données de santé protégées, `/methode` |
 
 ## Organisation du dépôt
