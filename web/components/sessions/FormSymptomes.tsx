@@ -1,10 +1,10 @@
 "use client";
-// Déclaration de symptômes : données de santé (RGPD art. 9). Seul l'appareil qui a créé la fiche peut
-// les déclarer, avec un consentement explicite (case NON cochée par défaut). Elles ne s'affichent
-// nulle part en public : seul l'export réservé à Surfrider les contient.
-// La section n'apparaît que sur une fiche de « mes sessions » : sur une fiche venue de curl, du MCP ou
-// d'un autre téléphone, l'API répondrait 403 de toute façon.
-import { useEffect, useState } from "react";
+// Déclaration de symptômes : données de santé (RGPD art. 9). Seul le propriétaire de la fiche peut
+// les déclarer (cookie du compte, qui part tout seul, ou X-Appareil du créateur), avec un consentement
+// explicite (case NON cochée par défaut). Elles ne s'affichent nulle part en public : seul l'export réservé à Surfrider les contient.
+// Le formulaire n'apparaît que pour le propriétaire de la fiche (ActionsProprietaire) : son compte, ou
+// l'appareil qui l'a créée. Ailleurs, l'API répondrait 403 de toute façon.
+import { useState } from "react";
 import { api, ErreurApi } from "@/lib/api/navigateur";
 import { identifiantAppareil } from "@/lib/appareil";
 import { SYMPTOMES } from "@/lib/format";
@@ -13,28 +13,7 @@ import { useT } from "@/lib/i18n/client";
 
 const CASES = SYMPTOMES.filter((s) => s.cle !== "autre");
 
-/** Section complète, affichée seulement si la fiche a été envoyée depuis cet appareil. */
-export function SectionSymptomes({ sessionId }: { sessionId: string }) {
-  const [mienne, setMienne] = useState<boolean | null>(null);
-  useEffect(() => {
-    let actif = true;
-    api
-      .mesSessions(identifiantAppareil())
-      .then((r) => actif && setMienne(r.some((s) => s.id === sessionId)))
-      .catch(() => actif && setMienne(false));
-    return () => { actif = false; };
-  }, [sessionId]);
-  if (!mienne) return null;
-  return (
-    <section aria-labelledby="symptomes" className="space-y-s3 border-t border-bordure pt-s5">
-      <h2 id="symptomes" className="sf-h3"><T k="sympt.titre" /></h2>
-      <p className="sf-small text-texte-doux"><T k="sympt.intro" /></p>
-      <FormSymptomes sessionId={sessionId} />
-    </section>
-  );
-}
-
-export function FormSymptomes({ sessionId }: { sessionId: string }) {
+export function FormSymptomes({ sessionId, onDeclare }: { sessionId: string; onDeclare?: () => void }) {
   const [choix, setChoix] = useState<Record<string, boolean>>(() => Object.fromEntries(CASES.map((c) => [c.cle, false])));
   const [autre, setAutre] = useState("");
   const [consentement, setConsentement] = useState(false);
@@ -47,6 +26,7 @@ export function FormSymptomes({ sessionId }: { sessionId: string }) {
     try {
       await api.declarerSymptomes(sessionId, identifiantAppareil(), { ...choix, autre: autre.trim() || null });
       setEtat("ok");
+      onDeclare?.();
     } catch (err) {
       setEtat({ erreur: err instanceof ErreurApi && err.status === 403 ? t("sympt.pasMienne") : (err as Error).message });
     }
