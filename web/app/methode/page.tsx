@@ -151,7 +151,16 @@ export default function Methode() {
           </table>
         </div>
         <ol className="list-decimal space-y-1 pl-5">
-          <li><strong>Deux modèles notent chaque critère de 0 à 10</strong>, chacun de son côté, avec les phrases du texte qui justifient la note.</li>
+          <li>
+            Avant tout modèle, l&apos;appli <strong>relève des indices automatiquement</strong> : appels à partager, mots
+            d&apos;urgence ou de complot (« censuré », « on vous cache »), majuscules, points d&apos;exclamation, mots absolus,
+            mentions de sources, chiffres. Ils sont donnés aux modèles comme repères, à vérifier dans le texte.
+          </li>
+          <li>
+            <strong>Deux modèles notent chaque critère de 0 à 10</strong>, chacun de son côté. Ils citent d&apos;abord les
+            phrases du texte, justifient, puis notent, avec pour chaque critère ce que valent 0 et 10 (une note haute veut
+            toujours dire « bon signe »).
+          </li>
           <li>La note d&apos;un critère est la moyenne des deux. Le <strong>score sur 100</strong> est la moyenne pondérée des critères, multipliée par 10.</li>
           <li>
             La <strong>marge d&apos;incertitude</strong> mesure le désaccord : pour chaque critère, la moitié de l&apos;écart entre
@@ -163,8 +172,7 @@ export default function Methode() {
           </li>
         </ol>
         <p>
-          Sans modèle disponible, un repli compte des indices de surface (mentions de sources, chiffres, points
-          d&apos;exclamation, mots absolus comme « tous » ou « jamais ») ; la cohérence n&apos;est alors pas évaluée, et
+          Sans modèle disponible, l&apos;appli calcule les notes à partir de ces seuls indices ; la cohérence n&apos;est alors pas évaluée, et
           l&apos;appli le dit.
         </p>
         <p><strong>Limites</strong> :</p>
