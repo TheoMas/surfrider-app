@@ -122,7 +122,7 @@ export default function PanneauAssistant({ ouvert, fermer }: { ouvert: boolean; 
         {tours.map((tour, i) => (
           <div key={i} className={tour.role === "utilisateur" ? "sf-msg sf-msg--moi" : "sf-msg"}>
             <p className="whitespace-pre-wrap">{tour.texte}</p>
-            {tour.cartes?.map((c, j) => <Carte key={j} carte={c} fermer={fermer} />)}
+            {tour.cartes?.map((c, j) => <Carte key={j} carte={c} fermer={fermer} question={tours.slice(0, i).findLast((x) => x.role === "utilisateur")?.texte} />)}
           </div>
         ))}
         {occupe && <p className="sf-small text-texte-doux" role="status"><T k="bulle.reflexion" /></p>}
@@ -159,7 +159,8 @@ export default function PanneauAssistant({ ouvert, fermer }: { ouvert: boolean; 
   );
 }
 
-function Carte({ carte, fermer }: { carte: CarteAgent; fermer: () => void }) {
+/** question : message de l'utilisateur qui a mené à cette carte (repli si la carte n'a pas le texte vérifié). */
+function Carte({ carte, fermer, question }: { carte: CarteAgent; fermer: () => void; question?: string }) {
   if (carte.type === "lien") {
     const cle = `bulle.page.${carte.page}` as Cle;
     return (
@@ -177,7 +178,7 @@ function Carte({ carte, fermer }: { carte: CarteAgent; fermer: () => void }) {
           href="/verifier"
           className="sf-small"
           onClick={() => {
-            try { sessionStorage.setItem(CLE_VERIFIER_ASSISTANT, JSON.stringify({ texte: carte.texte ?? "", resultat: carte.resultat ?? null, mode: carte.mode })); } catch { /* navigation privée */ }
+            try { sessionStorage.setItem(CLE_VERIFIER_ASSISTANT, JSON.stringify({ texte: carte.texte || question || "", resultat: carte.resultat ?? null, mode: carte.mode })); } catch { /* navigation privée */ }
             fermer();
           }}
         >

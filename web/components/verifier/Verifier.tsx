@@ -28,6 +28,7 @@ export function Verifier() {
   const resultatRef = useRef<HTMLDivElement>(null);
 
   // Arrivée depuis la bulle : le texte vérifié et son résultat s'affichent tels quels, une fois.
+  // Sans résultat (carte d'une ancienne version), l'analyse est relancée sur ce texte.
   useEffect(() => {
     let venu: { texte?: string; resultat?: Resultat | null; mode?: string } | null = null;
     try {
@@ -41,9 +42,11 @@ export function Verifier() {
       if (r) {
         setResultat({ r, mode });
         requestAnimationFrame(() => resultatRef.current?.focus());
+      } else if (t) {
+        verifier(t);
       }
     });
-  }, []);
+  }, []); // une seule fois, à l'arrivée sur la page
 
   async function verifier(t: string) {
     const propre = t.trim();
