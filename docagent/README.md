@@ -232,11 +232,12 @@ DocAgent tourne dans le container `docagent` de la stack surf sur nirox-server, 
 | Toutes les routes `/api` et les écrans curl | 120 par minute et par IP | `DOCAGENT_RATE_LIGHT` |
 | Écriture de fiches (toutes les voies, jamais exemptée) | 20 par 15 min et par IP | `DOCAGENT_RATE_FICHES` |
 | Remplissage par IA | 30 par 15 min | `DOCAGENT_RATE_SURF` |
-| Analyses DocAgent | 10 par 15 min, 1 à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
+| Appels aux modèles : analyse, fiabilité (web et MCP), rapport, assistant | 10 par 15 min et par IP **pour chacun** (compteurs séparés) ; places sur les GPU partagées : 1 à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
+| MCP HTTP (`/mcp`) | jeton bearer ; mêmes limites que le web (préparation = remplissage par IA, confirmation = écriture de fiches) | `surf_mcp_token` |
 | Lectures du rendu serveur de Next | exemptées des limites (GET seulement) | en-tête `X-Surf-Interne` = `surf_internal_token` |
 | Export CSV, `/api/ia/reset` | jeton `X-DocAgent-Admin` | `surf_admin_token` |
 | Jetons | un jeton attendu vide ne valide jamais rien | — |
 | CORS | aucun en production, `localhost:3000` en développement | `DOCAGENT_CORS_ORIGINS` |
 | Adresses internes | URL et IP des machines masquées | — |
 
-**Jour de la démo** : si le jury et la salle sortent par la même IP (wifi de l'événement), relever les limites sans redéployer — `DOCAGENT_RATE_LIGHT=300/1m` et `DOCAGENT_RATE_FICHES=60/15m` dans le `.env`, puis `podman-compose up -d --force-recreate docagent`.
+**Jour de la démo** : si le jury et la salle sortent par la même IP (wifi de l'événement), relever les limites sans redéployer — `DOCAGENT_RATE_LIGHT=300/1m`, `DOCAGENT_RATE_FICHES=60/15m`, `DOCAGENT_RATE_ANALYZE=40/15m` et `DOCAGENT_MAX_PER_IP=2` dans le `.env`, puis `podman-compose up -d --force-recreate docagent`.

@@ -104,11 +104,13 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       };
     },
 
-    /** Dernières sessions (publiques), éventuellement d'un spot ou d'un appareil. */
-    listSessions({ spot, limit = 20, appareil } = {}) {
+    /** Dernières sessions (publiques), éventuellement d'un spot, d'un appareil ou d'une période (du/au inclus). */
+    listSessions({ spot, limit = 20, appareil, du, au } = {}) {
       const where = [], args = [];
       if (spot) { where.push("s.spot_id = ?"); args.push(spot); }
       if (appareil) { where.push("s.appareil_id = ?"); args.push(appareil); }
+      if (du) { where.push("s.date >= ?"); args.push(du); } // filtre AVANT le LIMIT : une période ancienne n'est pas coupée
+      if (au) { where.push("s.date <= ?"); args.push(au); }
       const n = Math.min(Math.max(Number(limit) || 20, 1), 200);
       return db.prepare(`${SELECT_SESSION} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY s.date DESC, s.cree_le DESC LIMIT ${n}`)
         .all(...args).map(ficheItemPublic);
@@ -128,32 +130,35 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
      * Crée une fiche. Idempotente par client_uuid : rejouer l'envoi (file hors ligne) renvoie la même
      * fiche sans doublon. Les entrées sont déjà validées (zod) par l'appelant.
      */
-    createSession(input, { source, statut }) {
-      return tx(() => {
-        if (input.client_uuid) {
-          const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
-          if (prev) return { session: api.getSession(prev.id), cree: false };
-        }
-        const id = randomUUID();
-        const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
-        const f = input.frequentation ?? {};
-        db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
-            discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
-            conditions, source, statut)
-          VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
-            $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
-            $conditions, $source, $statut)`).run({
-          id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
-          spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
-          duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
-          baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
-          bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
-          produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
-          conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
-          source, statut,
-        });
-        return { session: api.getSession(id), cree: true };
+    createSession(input, opts) {
+      return tx(() => api.creerDansTransaction(input, opts));
+    },
+
+    /** Corps de createSession, à appeler dans une transaction déjà ouverte. */
+    creerDansTransaction(input, { source, statut }) {
+      if (input.client_uuid) {
+        const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
+        if (prev) return { session: api.getSession(prev.id), cree: false };
+      }
+      const id = randomUUID();
+      const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
+      const f = input.frequentation ?? {};
+      db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
+          discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
+          conditions, source, statut)
+        VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
+          $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
+          $conditions, $source, $statut)`).run({
+        id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
+        spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
+        duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
+        baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
+        bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
+        produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
+        conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
+        source, statut,
       });
+      return { session: api.getSession(id), cree: true };
     },
 
     /** Vrai si cet appareil a créé cette session (comparaison en temps constant). */
@@ -190,6 +195,78 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
         sessions: total.n, heures_dans_l_eau: Math.round((total.minutes / 60) * 10) / 10, non_verifiees: Number(total.non_verifiees ?? 0),
         par_spot: parSpot.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
         par_mois: parMois.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
+      };
+    },
+
+    // ───────── Brouillons du MCP : preparer_session écrit, confirmer_session consomme (une seule fois) ─────────
+
+    /** Brouillon valable 10 min. La fiche est déjà validée (zod) par l'appelant. */
+    creerBrouillon(fiche) {
+      db.prepare("DELETE FROM brouillons_mcp WHERE expire_le < datetime('now', '-1 day')").run(); // ménage
+      const id = randomUUID();
+      db.prepare("INSERT INTO brouillons_mcp (id, fiche, expire_le) VALUES (?, ?, datetime('now', '+10 minutes'))").run(id, json(fiche));
+      return { id, expire_le: db.prepare("SELECT expire_le FROM brouillons_mcp WHERE id = ?").get(id).expire_le };
+    },
+
+    /**
+     * Enregistre la fiche d'un brouillon, dans UNE transaction : le brouillon n'est marqué utilisé que si la
+     * fiche est bien créée. valider(fiche) renvoie { fiche } ou { erreur } ; en cas d'erreur (ou d'exception),
+     * rien n'est écrit et le brouillon reste utilisable jusqu'à son expiration.
+     * Renvoie { session } ou { erreur: "introuvable" | message de valider }.
+     */
+    confirmerBrouillon(id, valider, opts) {
+      try {
+        return api._confirmer(id, valider, opts);
+      } catch (e) {
+        if (e.refus) return e.refus; // refus de valider : transaction annulée, brouillon intact
+        throw e;
+      }
+    },
+    _confirmer(id, valider, opts) {
+      return tx(() => {
+        const r = db.prepare(`UPDATE brouillons_mcp SET consomme = 1
+          WHERE id = ? AND consomme = 0 AND expire_le > datetime('now') RETURNING fiche`).get(String(id ?? ""));
+        if (!r) return { erreur: "introuvable" };
+        const v = valider(parse(r.fiche));
+        if (v.erreur) throw Object.assign(new Error(v.erreur), { refus: v });
+        return { session: api.creerDansTransaction(v.fiche, opts).session };
+      });
+    },
+
+    /**
+     * Chiffres du rapport Surfrider sur une période : fiches vérifiées seulement (comme l'export),
+     * jamais de symptôme ni de texte libre (rien qu'un modèle pourrait prendre pour une consigne).
+     */
+    bilanPeriode({ du, au, spots = [] } = {}) {
+      const where = ["s.statut = 'verifiee'"], args = [];
+      if (du) { where.push("s.date >= ?"); args.push(du); }
+      if (au) { where.push("s.date <= ?"); args.push(au); }
+      if (spots.length) { where.push(`s.spot_id IN (${spots.map(() => "?").join(", ")})`); args.push(...spots); }
+      const rows = db.prepare(`SELECT s.spot_id, sp.nom, sp.ville, sp.qualite_officielle, s.date, s.duree_min, s.produits, s.pollution
+        FROM sessions s JOIN spots sp ON sp.id = s.spot_id WHERE ${where.join(" AND ")} ORDER BY s.date`).all(...args);
+      const POLL = ["dechets", "eau_trouble", "odeur", "mousse_ou_irisation"];
+      const vide = () => Object.fromEntries(POLL.map((k) => [k, 0]));
+      const parSpot = new Map(), parMois = new Map(), produits = {}, pollution = vide();
+      let minutes = 0;
+      for (const r of rows) {
+        const p = parse(r.pollution, {}), mois = r.date.slice(0, 7);
+        const sp = parSpot.get(r.spot_id) ?? { id: r.spot_id, nom: r.nom, ville: r.ville, qualite_officielle: r.qualite_officielle, sessions: 0, minutes: 0, pollution: vide() };
+        const mo = parMois.get(mois) ?? { mois, sessions: 0, minutes: 0, signalements: 0 };
+        sp.sessions++; mo.sessions++;
+        sp.minutes += r.duree_min ?? 0; mo.minutes += r.duree_min ?? 0; minutes += r.duree_min ?? 0;
+        for (const k of POLL) if (p[k] === true) { sp.pollution[k]++; pollution[k]++; mo.signalements++; }
+        for (const k of parse(r.produits, [])) produits[k] = (produits[k] ?? 0) + 1;
+        parSpot.set(r.spot_id, sp); parMois.set(mois, mo);
+      }
+      const h = (m) => Math.round((m / 60) * 10) / 10;
+      return {
+        periode: { du: du ?? rows[0]?.date ?? null, au: au ?? rows.at(-1)?.date ?? null },
+        sessions: rows.length,
+        heures_dans_l_eau: h(minutes),
+        pollution,
+        produits,
+        par_spot: [...parSpot.values()].map(({ minutes: m, ...s }) => ({ ...s, heures: h(m) })).sort((a, b) => b.sessions - a.sessions),
+        par_mois: [...parMois.values()].map(({ minutes: m, ...s }) => ({ ...s, heures: h(m) })),
       };
     },
 

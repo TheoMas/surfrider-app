@@ -98,10 +98,11 @@ export function createConcurrency({ perIp, global }) {
 /**
  * Middleware express : débit par IP, puis requêtes simultanées (par IP et au total).
  * La place est rendue quand la réponse se termine ou que le client part.
+ * slots : places partagées avec un autre guard (mêmes GPU, compteurs de débit séparés).
  */
-export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
+export function guard({ name, rate, perIp, global, retryAfterBusyS = 20, slots: partagees }) {
   const limiter = createRateLimiter(rate);
-  const slots = createConcurrency({ perIp, global });
+  const slots = partagees ?? createConcurrency({ perIp, global });
   const mw = (req, res, next) => {
     if (appelInterne(req)) return next(); // lectures du rendu serveur de Next : exemptées
     const key = req.ip || "inconnu";
@@ -123,6 +124,28 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20 }) {
     next();
   };
   mw.slots = slots;
+  /**
+   * Même compteur, hors middleware : pour une écriture qui n'est pas une requête HTTP à elle seule
+   * (outil MCP confirmer_session). Jamais d'exemption par le jeton interne : c'est une écriture.
+   * Renvoie null si c'est permis, sinon le message de refus.
+   */
+  mw.verifier = (ip) => {
+    const r = limiter.hit(ip || "inconnu");
+    return r.ok ? null : `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.`;
+  };
+  /**
+   * Débit PUIS place de concurrence, hors middleware : pour un outil MCP qui appelle les modèles.
+   * Renvoie { erreur } ou { liberer } ; liberer() doit être appelé quand l'appel se termine (finally).
+   */
+  mw.reserver = (ip) => {
+    const key = ip || "inconnu";
+    const refusDebit = mw.verifier(key);
+    if (refusDebit) return { erreur: refusDebit };
+    const slot = slots.acquire(key);
+    if (slot.error === "ip") return { erreur: `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.` };
+    if (slot.error) return { erreur: `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.` };
+    return { liberer: slot.release };
+  };
   return mw;
 }
 
