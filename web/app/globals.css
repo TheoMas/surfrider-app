@@ -86,6 +86,9 @@ html:not([data-lang="en"]) .sf-l-en {
     background: var(--sf-action); color: var(--sf-action-text);
     font-weight: 700; box-shadow: var(--sf-shadow-pop);
   }
+  /* Tailwind 4 ne met plus de curseur main sur les boutons : la bulle et tout bouton du panneau l'ont. */
+  .sf-bulle, .sf-panneau button:not(:disabled) { cursor: pointer; }
+  .sf-panneau button:disabled { cursor: not-allowed; }
   .sf-bulle:hover, .sf-bulle:focus-visible { background: var(--sf-action-hover); color: var(--sf-action-hover-text); }
   .sf-bulle:focus-visible { outline: 3px solid var(--sf-focus); outline-offset: 3px; }
   @media (max-width: 479px) { .sf-bulle { padding: 10px; } .sf-bulle__texte { display: none; } }
