@@ -1,5 +1,5 @@
 // Client de l'API pour le NAVIGATEUR : même origine en production (NPM envoie /api/fiches et /api/ia
-// vers DocAgent). En développement, NEXT_PUBLIC_API_BASE=http://localhost:3001 (DocAgent autorise
+// vers l'API surf-api). En développement, NEXT_PUBLIC_API_BASE=http://localhost:3001 (l'API autorise
 // alors le CORS depuis localhost:3000 seulement). Les écritures partent d'ici, avec l'IP réelle du
 // visiteur : Next n'écrit jamais de fiche côté serveur.
 import type { Brouillon, Fiabilite, NouvelleSession, ReponseChat, Session, Spot, SpotDetail, Stats } from "./types";
@@ -53,7 +53,7 @@ const q = (params: Record<string, string | number | undefined>) => {
   return s ? `?${s}` : "";
 };
 
-/** Adresse d'export d'un rapport gardé par DocAgent (.md ou .json). */
+/** Adresse d'export d'un rapport gardé par l'API (.md ou .json). */
 export const urlExportRapport = (id: string, format: "md" | "json") =>
   `${BASE}/api/ia/reports/${encodeURIComponent(id)}/export?format=${format}`;
 

@@ -1,7 +1,7 @@
 import { T } from "@/components/i18n/T";
 
 /**
- * Pied de page commun (contrat, règle 1), recopié tel quel dans docagent/public/index.html.
+ * Pied de page commun (contrat, règle 1), recopié tel quel dans api/public/index.html.
  * Liens en <a> : identiques des deux côtés, et /docagent est servi hors de Next.
  */
 export function PiedDePage() {

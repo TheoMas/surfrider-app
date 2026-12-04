@@ -22,7 +22,7 @@ export function texte(langue: Langue, cle: Cle, valeurs?: Record<string, string 
  */
 export const SCRIPT_LANGUE = `(()=>{let l;try{l=localStorage.getItem("${CLE_LANGUE}")}catch{}if(l!=="fr"&&l!=="en")l=/^fr\\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||"fr")?"fr":"en";document.documentElement.dataset.lang=l;document.documentElement.lang=l})()`;
 
-// Formats selon la langue (dates, nombres) ; le français reprend le module partagé avec DocAgent.
+// Formats selon la langue (dates, nombres) ; le français reprend le module partagé avec l'API.
 const enDate = (iso: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
   return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : null;

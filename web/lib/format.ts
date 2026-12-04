@@ -1,4 +1,4 @@
-// Formats d'affichage : réexport du module partagé avec DocAgent (virgule décimale, « 1 h 30 », dates fr-FR),
+// Formats d'affichage : réexport du module partagé avec l'API (virgule décimale, « 1 h 30 », dates fr-FR),
 // plus ce qui n'existe que côté web.
 export { dateCourte, dateLongue, duree, nombre, houle, libelleStatut, libelle, POLLUTIONS, DISCIPLINES, SYMPTOMES } from "./commun";
 

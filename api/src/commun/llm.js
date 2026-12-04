@@ -1,4 +1,4 @@
-// Couche LLM de DocAgent : plusieurs machines de l'équipe, Ollama ou llama.cpp, et tout ce qu'il faut
+// Couche LLM de l'API (DocAgent, remplissage des fiches, rapport) : plusieurs machines de l'équipe, Ollama ou llama.cpp, et tout ce qu'il faut
 // pour que le service survive aux pannes.
 //
 //   OLLAMA_URL="principal=http://hote-a:11434=qwen3:14b,relecteur=llamacpp+http://hote-b:30000=gpt-oss-20b,secours=http://localhost:11434=gemma3:12b"

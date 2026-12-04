@@ -1,4 +1,4 @@
-// Serveur MCP en HTTP (transport « Streamable HTTP » du SDK officiel) sur /mcp, dans DocAgent.
+// Serveur MCP en HTTP (transport « Streamable HTTP » du SDK officiel) sur /mcp, dans l'API (surf-api).
 // Ses outils lisent et écrivent la même base SQLite que le site, le terminal et l'API.
 // Enregistrer une session se fait en deux temps : preparer_session propose un brouillon (rien n'est écrit
 // dans les fiches), puis confirmer_session l'enregistre, une seule fois, dans les 10 minutes.
@@ -9,7 +9,7 @@
 //   - schémas zod stricts sur chaque outil (longueurs, énumérations, bornes) ;
 //   - les textes saisis par des utilisateurs reviennent dans « donnees_utilisateur », précédés d'un avertissement ;
 //   - aucun outil ne modifie ni ne supprime une fiche existante ; aucun ne lit les symptômes ;
-//   - mêmes limites par IP que le reste de DocAgent (trust proxy), et le même compteur d'écriture que
+//   - mêmes limites par IP que le reste de l'API (trust proxy), et le même compteur d'écriture que
 //     POST /api/fiches/sessions et curl -d.
 // Les outils locaux (analyser_document, corriger_texte, extraire_donnees) restent en stdio (mcp.js) :
 // ils ne sont pas exposés ici, pour ne pas ouvrir les GPU à n'importe quel client.

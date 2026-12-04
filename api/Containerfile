@@ -1,4 +1,4 @@
-# Image de DocAgent pour la stack surf (podman). Figer le tag complet de l'image au moment de la création.
+# Image de l'API Surfrider (surf-api, image localhost/surf-api:local) pour la stack surf (podman). Figer le tag complet de l'image au moment de la création.
 FROM docker.io/library/node:24.23.0-alpine3.23
 WORKDIR /app
 COPY package*.json ./

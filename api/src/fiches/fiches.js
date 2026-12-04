@@ -21,7 +21,7 @@ import { ACTIVITES, PRODUITS, toMin } from "../surf/surf-heuristiques.js";
 import { toCSV } from "../commun/db.js";
 import { guard, requireAdmin, jetonValide, isPublic, estTerminal } from "../commun/guard.js";
 
-// Messages d'erreur de zod en français, pour toutes les validations de DocAgent (API, curl, MCP).
+// Messages d'erreur de zod en français, pour toutes les validations de l'API (web, curl, MCP).
 z.config(z.locales.fr());
 
 const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "heure au format HH:MM");
@@ -89,7 +89,7 @@ export function originesWeb() {
 /**
  * Statut d'une fiche reçue en JSON. « verifiee » seulement si le navigateur atteste un envoi depuis le site :
  * Sec-Fetch-Site « same-origin » ET Origin égale à l'adresse du site. Hors production, « same-site » est
- * admis aussi (Next sur localhost:3000, DocAgent sur un autre port). Tout le reste (curl, script, autre site)
+ * admis aussi (Next sur localhost:3000, l'API sur un autre port). Tout le reste (curl, script, autre site)
  * reste « non_verifiee » jusqu'à relecture (POST /sessions/:id/verifier). Ces en-têtes se forgent : ce n'est
  * pas une authentification, seulement l'assurance qu'un envoi hors du site n'est jamais « vérifié » par défaut.
  */

@@ -1,5 +1,5 @@
 // Lit le jeton interne (podman secret surf_internal_token) et REFUSE de démarrer en production s'il
-// manque : sans lui, le rendu serveur prendrait des 429 de DocAgent dès qu'il y a un peu de trafic.
+// manque : sans lui, le rendu serveur prendrait des 429 de l'API dès qu'il y a un peu de trafic.
 import { existsSync, readFileSync } from "node:fs";
 
 const FICHIER = "/run/secrets/surf_internal_token";

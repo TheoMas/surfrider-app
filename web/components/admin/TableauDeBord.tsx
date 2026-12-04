@@ -1,5 +1,5 @@
 "use client";
-// Tableau de bord Surfrider, derrière le jeton admin de DocAgent (gardé dans l'onglet seulement,
+// Tableau de bord Surfrider, derrière le jeton admin de l'API (gardé dans l'onglet seulement,
 // sessionStorage). Les agrégats sont publics, mais l'export (symptômes inclus) exige le jeton.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -67,7 +67,7 @@ export function TableauDeBord() {
     }
   }
 
-  /** Rapport Surfrider rédigé par DocAgent à partir des fiches (piste IA : /api/ia/rapport). */
+  /** Rapport Surfrider rédigé par l'IA à partir des fiches (piste IA : /api/ia/rapport). */
   async function genererRapport() {
     if (!jeton) return;
     setOccupe(true);

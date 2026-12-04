@@ -28,7 +28,7 @@ Une seule base de fiches, quatre façons d'y accéder :
                    │                                 │                      │
                    ▼                                 ▼                      ▼
          ┌──────────────────┐   /api/fiches   ┌──────────────────────────────────────┐
-         │   Site Next.js   │ ──────────────► │              DocAgent                │
+         │   Site Next.js   │ ──────────────► │         API surf-api (api/)          │
          │ (interface seule)│   /api/ia       │ fiches (SQLite) · écrans curl · /mcp │
          └──────────────────┘                 │ agents d'IA · heuristiques sans IA   │
                                               └──────┬──────────────┬────────────────┘
@@ -42,13 +42,13 @@ Une seule base de fiches, quatre façons d'y accéder :
 | Rôle | Ce qu'il fait |
 |---|---|
 | **Site Next.js** (`web/`) | Toute l'interface et la PWA, rien d'autre : pas de base, pas de logique métier. Il lit `/api/fiches` en rendu serveur ; le navigateur appelle `/api/ia` pour les traitements longs. |
-| **Service DocAgent** (`docagent/`) | Stocke les fiches (SQLite), sert l'API, les écrans curl, la page `/docagent` et le MCP HTTP. Orchestre les agents d'IA ; sans modèle disponible, des heuristiques répondent quand même. |
+| **API surf-api** (`api/`) | Stocke les fiches (SQLite), sert l'API, les écrans curl, la page `/docagent` et le MCP HTTP. Orchestre les agents d'IA, dont DocAgent (vérification de documents) ; sans modèle disponible, des heuristiques répondent quand même. |
 | **Modèle principal** | Fait le travail des agents : récit → fiche, analyse de document, fiabilité d'un texte, rapport. |
 | **Modèle relecteur** | Modèle indépendant et plus grand : confirme ou écarte chaque alerte du modèle principal et donne un second avis de fiabilité. Le désaccord est affiché comme une incertitude. |
 | **Open-Meteo** | Conditions de chaque spot, interrogées toutes les 30 min et gardées en cache. Seules les coordonnées des spots sont envoyées, jamais une donnée d'utilisateur. |
-| **data.gouv.fr** | Classement officiel de la qualité des eaux de baignade, rattaché une fois pour toutes à chaque spot (`docagent/scripts/rattacher-qualite.js`). |
+| **data.gouv.fr** | Classement officiel de la qualité des eaux de baignade, rattaché une fois pour toutes à chaque spot (`api/scripts/rattacher-qualite.js`). |
 
-Détail des agents et de la robustesse : [docagent/README.md](docagent/README.md). Détail du front et du
+Détail des agents et de la robustesse : [api/README.md](api/README.md). Détail du front et du
 mode hors ligne : [web/README.md](web/README.md).
 
 ## Démarrer en local
@@ -56,8 +56,8 @@ mode hors ligne : [web/README.md](web/README.md).
 Node 24. Deux terminaux :
 
 ```bash
-# 1. DocAgent sur le port 3001 (sans modèle accessible, il passe en heuristiques)
-cd docagent
+# 1. L'API sur le port 3001 (sans modèle accessible, elle passe en heuristiques)
+cd api
 npm install
 cp .env.example .env          # puis renseignez OLLAMA_URL si vous avez un serveur de modèles
 PORT=3001 npm start
@@ -69,8 +69,8 @@ cp .env.example .env.local
 npm run dev                   # http://localhost:3000
 ```
 
-- `cd docagent && npm test` : tests (aucun modèle requis).
-- `cd docagent && npm run offline` : DocAgent sans aucun appel à un modèle.
+- `cd api && npm test` : tests (aucun modèle requis).
+- `cd api && npm run offline` : l'API sans aucun appel à un modèle.
 - `cd web && npm run lint && npm run build` : vérification du front.
 
 ## Contrat d'API (résumé)
@@ -203,8 +203,8 @@ SURF_RATE_LIGHT=300/1m
 SURF_RATE_FICHES=60/15m
 ```
 
-puis `podman-compose up -d --force-recreate docagent`. Les autres réglages (analyses IA, MCP, jetons)
-sont décrits dans [docagent/README.md](docagent/README.md).
+puis `podman-compose up -d --force-recreate surf-api`. Les autres réglages (analyses IA, MCP, jetons)
+sont décrits dans [api/README.md](api/README.md).
 
 ## Respect des données
 
@@ -238,7 +238,7 @@ sont décrits dans [docagent/README.md](docagent/README.md).
 | Dossier | Contenu |
 |---|---|
 | `web/` | site Next.js et PWA ([README](web/README.md)) |
-| `docagent/` | service DocAgent : API, agents, curl, MCP ([README](docagent/README.md)) |
-| `docagent/seed/` | spots (avec qualité officielle) et fiches de démonstration |
+| `api/` | API surf-api : fiches, agents d'IA (dont DocAgent), curl, MCP ([README](api/README.md)) |
+| `api/seed/` | spots (avec qualité officielle) et fiches de démonstration |
 
 Licence : voir [LICENSE](LICENSE).

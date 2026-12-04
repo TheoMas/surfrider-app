@@ -3,8 +3,8 @@
  *
  * Ce fichier est servi tel quel des deux côtés :
  *   - web/app/tokens.css, importé par web/app/globals.css (Next + Tailwind) ;
- *   - docagent/public/tokens.css, chargé par la page /docagent. COPIE IDENTIQUE : modifiez web/app/tokens.css
- *     puis recopiez-le (cp web/app/tokens.css docagent/public/tokens.css).
+ *   - api/public/tokens.css, chargé par la page /docagent. COPIE IDENTIQUE : modifiez web/app/tokens.css
+ *     puis recopiez-le (cp web/app/tokens.css api/public/tokens.css).
  * Pur CSS, sans Tailwind ni chemin relatif : il doit marcher dans les deux contextes.
  *
  * Design system « Surfrider Foundation Europe » (référence interne, non officielle : relevé sur surfrider.eu le
@@ -65,7 +65,7 @@
 
   /* ───────────── Polices ─────────────
      Web : next/font définit --font-bebas et --font-montserrat. /docagent : @font-face auto-hébergées
-     (docagent/public/fonts) sous les noms « Bebas Neue » et « Montserrat ». Graisses : 400 et 700. */
+     (api/public/fonts) sous les noms « Bebas Neue » et « Montserrat ». Graisses : 400 et 700. */
   --sf-font-display: var(--font-bebas, "Bebas Neue"), "Bebas Neue", "Arial Narrow", Impact, sans-serif;
   --sf-font-body: var(--font-montserrat, "Montserrat"), "Montserrat", system-ui, Arial, sans-serif;
   --sf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;

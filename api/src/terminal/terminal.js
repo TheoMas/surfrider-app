@@ -1,5 +1,5 @@
 // Version terminal (défi « curl-moi ça ») : texte sur 80 colonnes, UTF-8, sans HTML, sans modèle d'IA.
-// NPM envoie ici les requêtes dont le User-Agent commence par curl ou wget. DocAgent fait la même
+// NPM envoie ici les requêtes dont le User-Agent commence par curl ou wget. L'API fait la même
 // distinction de son côté (utile en local, sans NPM) mais seulement HORS de /api et /mcp : le healthcheck
 // (wget /api/fiches/spots) et un jury qui teste l'API avec curl reçoivent bien du JSON.
 //

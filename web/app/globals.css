@@ -1,6 +1,6 @@
 @import "tailwindcss";
 /* Tokens, thème sombre et coquille commune (en-tête, pied, boutons, titres) : source unique, partagée avec
-   la page /docagent (copie identique dans docagent/public/tokens.css). Ne redéfinissez rien ici. */
+   la page /docagent (copie identique dans api/public/tokens.css). Ne redéfinissez rien ici. */
 @import "./tokens.css";
 
 /*

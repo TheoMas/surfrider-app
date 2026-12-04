@@ -1,6 +1,6 @@
 // Vocabulaire et formats communs à toutes les faces de Surfrider App : site web (Next), écrans curl,
 // serveur MCP et page /docagent. Module PUR : aucun import, ni node:*, ni process, ni appel à un modèle.
-// Le web l'importe en relatif (../../docagent/src/surf-commun.js) : une seule définition des clés,
+// Le web l'importe en relatif (../../api/src/surf/surf-commun.js) : une seule définition des clés,
 // des libellés et des formats (virgule décimale, « 1 h 30 », « — » pour une valeur absente, dates fr-FR).
 
 // ───────────────────────── Vocabulaire ─────────────────────────

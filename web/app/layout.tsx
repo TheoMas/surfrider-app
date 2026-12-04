@@ -10,7 +10,7 @@ import { T } from "@/components/i18n/T";
 import "./globals.css";
 
 // Deux familles seulement (design system Surfrider) : Bebas Neue 400 pour H1/H2, Montserrat 400 et 700 pour
-// tout le reste : les mêmes graisses que les fichiers auto-hébergés de /docagent (docagent/public/fonts).
+// tout le reste : les mêmes graisses que les fichiers auto-hébergés de /docagent (api/public/fonts).
 // next/font les télécharge au build et les sert avec l'appli : rien n'est chargé chez Google par le visiteur,
 // et elles restent disponibles hors ligne (PWA).
 const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });

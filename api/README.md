@@ -1,8 +1,9 @@
-# DocAgent : le service de Surfrider App
+# API de Surfrider App (surf-api)
 
-DocAgent est le service unique derrière Surfrider App : il stocke les fiches de session, sert l'API, la
-version terminal (curl), la page « Vérifier un document » (`/docagent`) et le serveur MCP, et orchestre
-les agents d'IA. Il est né du défi **DocAgent** (Quicky Prime) de la Nuit de l'Info 2026 et sert aussi
+L'API (`api/`, container `surf-api`) est le service unique derrière Surfrider App : elle stocke les fiches
+de session, sert l'API, la version terminal (curl), la page « Vérifier un document » (`/docagent`) et le
+serveur MCP, et orchestre les agents d'IA. **DocAgent** désigne la vérification de documents par ces
+agents (`src/documents/`), née du défi **DocAgent** (Quicky Prime) de la Nuit de l'Info 2026 ; l'API sert aussi
 **Info ou intox ?**, **IA qu'à demander** (MCP), **curl-moi ça** et **Copilote responsable** (mode sans IA).
 
 Présentation générale, démarrage local, contrat d'API, commandes curl, branchement MCP et limites du
@@ -47,7 +48,7 @@ MCP `preparer_session`), l'**assistant** (`/api/ia/chat`) et le **rapport Surfri
 
 **Repli** : si le modèle principal ne répond pas, la requête passe au suivant ; si aucun ne répond, des
 heuristiques et des vérifications par calcul répondent quand même, en temps borné. Les heuristiques de la
-fiche sont dans `src/surf-heuristiques.js`, module pur que la PWA réutilise hors ligne.
+fiche sont dans `src/surf/surf-heuristiques.js`, module pur que la PWA réutilise hors ligne.
 
 ## Récits dans d'autres langues
 
@@ -86,19 +87,25 @@ npm start               # port 3000 par défaut ; PORT=3001 à côté du site Ne
 
 | Fichier | Rôle |
 |---|---|
-| `src/server.js` | serveur HTTP : `/api/fiches`, `/api/ia`, `/mcp`, écrans curl, page `/docagent` |
-| `src/fiches.js`, `src/db.js`, `src/schema.sql` | fiches de session (SQLite, validation zod stricte, sérialiseur public unique) |
-| `src/llm.js` | appel des modèles (Ollama ou llama.cpp), sortie JSON contrainte par schéma, files, bascule, sonde de santé |
-| `src/agents.js`, `src/orchestrator.js` | les agents, chacun en version IA et heuristique ; enchaînement et parallélisme |
-| `src/checks.js` | vérifications par calcul : dates, jours de la semaine, montants, TVA, horaires |
-| `src/rag.js`, `knowledge/` | base de connaissances BM25 en mémoire, hors ligne |
-| `src/surf.js`, `src/surf-heuristiques.js` | récit → brouillon de fiche et relances |
-| `src/assistant.js`, `src/rapport.js` | assistant documentaire, rapport Surfrider |
-| `src/terminal.js`, `src/ecrans.js` | version terminal : écrans texte sur 80 colonnes, `POST /sessions`, `/verifier` |
-| `src/mcp-http.js`, `src/mcp.js` | MCP HTTP (jeton bearer) et MCP stdio |
-| `src/meteo.js` | conditions Open-Meteo toutes les 30 min, gardées dans `conditions_cache` |
-| `src/documents.js` | lecture des fichiers déposés (.txt, .md, .pdf, .docx), en mémoire, jamais écrits sur disque |
-| `src/guard.js` | limites par IP, places sur les modèles, jetons |
+| `src/server.js` | montage seul : en-têtes, limites partagées, routeurs de chaque domaine, erreurs |
+| `src/commun/guard.js` | limites par IP, places sur les modèles, jetons, `requireAdmin`, en-têtes communs, masquage des adresses |
+| `src/commun/llm.js` | appel des modèles (Ollama ou llama.cpp), sortie JSON contrainte par schéma, files, bascule, sonde de santé |
+| `src/commun/db.js`, `src/commun/schema.sql` | base SQLite, migration idempotente, sérialiseur public unique |
+| `src/comptes/` | comptes, sessions de connexion, rôles (à venir) |
+| `src/fiches/fiches.js`, `src/fiches/routes.js` | fiches de session (`/api/fiches`, validation zod stricte), route `/api/ia/rapport` |
+| `src/fiches/rapport.js` | rapport Surfrider |
+| `src/surf/surf.js`, `src/surf/surf-heuristiques.js`, `src/surf/routes.js` | récit → brouillon de fiche et relances (`/api/ia/surf/session`) |
+| `src/surf/surf-commun.js` | vocabulaire et formats partagés avec le web, curl et le MCP (module pur) |
+| `src/surf/meteo.js` | conditions Open-Meteo toutes les 30 min, gardées dans `conditions_cache` |
+| `src/terminal/terminal.js`, `src/terminal/ecrans.js` | version terminal : écrans texte sur 80 colonnes, `POST /sessions`, `/verifier` |
+| `src/mcp/mcp-http.js`, `src/mcp/mcp.js` | MCP HTTP (jeton bearer) et MCP stdio |
+| `src/documents/routes.js` | DocAgent : `/api/ia/analyze`, `/verifier`, `/reports/:id/export`, `/knowledge`, et `/fiabilite`, `/chat`, `/status`, `/reset` |
+| `src/documents/agents.js`, `src/documents/orchestrator.js` | les agents, chacun en version IA et heuristique ; enchaînement et parallélisme |
+| `src/documents/checks.js` | vérifications par calcul : dates, jours de la semaine, montants, TVA, horaires |
+| `src/documents/rag.js`, `knowledge/` | base de connaissances BM25 en mémoire, hors ligne |
+| `src/documents/assistant.js` | assistant documentaire |
+| `src/documents/documents.js` | lecture des fichiers déposés (.txt, .md, .pdf, .docx), en mémoire, jamais écrits sur disque |
+| `src/documents/export.js`, `src/documents/rapports.js` | export Markdown/JSON, rapports gardés en mémoire pour l'export |
 | `seed/spots.json` | les 22 spots, avec site officiel et qualité des eaux de baignade |
 | `seed/sessions-demo.json` | fiches de démonstration (badge « démo », hors export et rapport) |
 | `scripts/` | `doctor.js` (diagnostic), `rattacher-qualite.js` (qualité officielle des spots) |
@@ -157,7 +164,7 @@ Enseignements :
 - **gpt-oss-120b** est le relecteur : le meilleur au tri des alertes, et plus lent, ce qui convient à un
   second avis ponctuel.
 - **Aucun modèle ne voit que le 12 décembre 2026 n'est pas un mardi**, et plusieurs ratent
-  « 3 × 200 € = 500 € ». D'où `src/checks.js` : jours de la semaine, multiplications, totaux, TVA/TTC,
+  « 3 × 200 € = 500 € ». D'où `src/documents/checks.js` : jours de la semaine, multiplications, totaux, TVA/TTC,
   ordre des dates et des horaires sont **vérifiés par calcul** (certains, donc pas soumis au relecteur).
 - Le critère fiabilité est saturé (100 pour tous) : le jeu de test est trop facile sur ce point.
 
@@ -185,11 +192,12 @@ Tout est couvert par `test/chaos.test.js` (faux serveurs de modèles qu'on fait 
 - **Image** : [Containerfile](Containerfile), `NODE_ENV=production`, ce qui force le mode public.
 - **Configuration** : recopiez [.env.serveur.example](.env.serveur.example) dans le `.env` de la stack et
   remplacez `<hote-modeles>` par l'adresse du serveur de modèles.
-- **Secrets podman** : `surf_admin_token`, `surf_mcp_token`, `surf_internal_token`, lus par
-  [deploy/entrypoint.sh](deploy/entrypoint.sh). Sans l'un d'eux, le container refuse de démarrer.
+- **Secrets podman** : `surf_admin_token`, `surf_mcp_token`, `surf_internal_token`, `surf_admin_password`,
+  lus par [deploy/entrypoint.sh](deploy/entrypoint.sh) et exportés en `SURF_ADMIN_TOKEN`, `SURF_MCP_TOKEN`,
+  `SURF_INTERNAL_TOKEN`, `SURF_ADMIN_PASSWORD`. Sans l'un d'eux, le container refuse de démarrer.
 - **Données** : volume `./data:/data:Z,U`, base `/data/fiches.db`. Spots et fiches de démonstration
   viennent de `seed/`, inclus dans l'image.
-- **Validation** : `podman exec docagent npm run doctor` doit afficher le modèle principal et le
+- **Validation** : `podman exec surf-api npm run doctor` doit afficher le modèle principal et le
   modèle relecteur en vert.
 
 **Protections du mode public** :

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 // Mesures relevées le 4 décembre 2026 (voir l'environnement sous le tableau).
-// Critères de fiabilité (docagent/src/agents.js, CRITERES) et leur poids dans le score.
+// Critères de fiabilité (api/src/documents/agents.js, CRITERES) et leur poids dans le score.
 const CRITERES: Array<[string, number]> = [
   ["Sources citées et vérifiables", 3],
   ["Chiffres précis et contextualisés", 2],

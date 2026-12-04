@@ -37,7 +37,7 @@ export function trustProxy(raw = env.SURF_TRUST_PROXY ?? "loopback") {
 
 /**
  * CORS : en production, tout passe par la même origine (NPM) → aucun en-tête CORS.
- * En développement, Next tourne sur localhost:3000 et DocAgent à côté : on n'ouvre qu'à lui.
+ * En développement, Next tourne sur localhost:3000 et l'API à côté : on n'ouvre qu'à lui.
  */
 export function corsOrigin(origin) {
   if (isPublic() || !origin) return null;

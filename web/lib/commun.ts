@@ -1,5 +1,5 @@
-// Formats, libellés et conversion du brouillon IA partagés avec DocAgent (curl, MCP, page /docagent) :
-// une seule source, docagent/src/surf-commun.js (module pur, sans dépendance). Ce fichier n'ajoute que
+// Formats, libellés et conversion du brouillon IA partagés avec l'API (curl, MCP, page /docagent) :
+// une seule source, api/src/surf/surf-commun.js (module pur, sans dépendance). Ce fichier n'ajoute que
 // les types, pour que le web ne dépende pas de l'inférence TypeScript sur du JavaScript.
 import * as commun from "../../api/src/surf/surf-commun.js";
 import type { Brouillon, NouvelleSession, Session, Spot } from "./api/types";

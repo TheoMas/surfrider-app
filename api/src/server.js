@@ -95,7 +95,7 @@ function start() {
   const host = process.env.HOST || "0.0.0.0"; // dans le container : 0.0.0.0 (NPM et Next le joignent par son nom)
   app.listen(port, host, () => {
     const ai = aiStatus();
-    console.log(`DocAgent sur http://${host === "0.0.0.0" ? "localhost" : host}:${port}${isPublic() ? " (mode public : limites actives, adresses masquées)" : ""}`);
+    console.log(`surf-api sur http://${host === "0.0.0.0" ? "localhost" : host}:${port}${isPublic() ? " (mode public : limites actives, adresses masquées)" : ""}`);
     for (const e of ai.endpoints) {
       const agents = Object.entries(ai.routes).filter(([, n]) => n === e.name).map(([a]) => a);
       console.log(`LLM « ${e.name} » : ${e.url} · ${e.model} · ${e.zone} → ${agents.join(", ") || "secours"}`);

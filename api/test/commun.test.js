@@ -129,7 +129,7 @@ test("aucune sortie publique de src/ ne cite un nom de machine", () => {
 // ───────────────────────── Migration et fiches de démo ─────────────────────────
 
 const ANCIEN_SCHEMA = fs.readFileSync(path.join(ici, "fixtures", "schema-ancien.sql"), "utf8");
-const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "docagent-")), "fiches.db");
+const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "surf-api-")), "fiches.db");
 
 test("migration : une base à l'ancien schéma accepte 'demo', garde ses lignes et ses symptômes ; idempotente", async () => {
   const fichier = tmp();

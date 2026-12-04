@@ -3,7 +3,7 @@
 // les déclarer, avec un consentement explicite (case NON cochée par défaut). Elles ne s'affichent
 // nulle part en public : seul l'export réservé à Surfrider les contient.
 // La section n'apparaît que sur une fiche de « mes sessions » : sur une fiche venue de curl, du MCP ou
-// d'un autre téléphone, DocAgent répondrait 403 de toute façon.
+// d'un autre téléphone, l'API répondrait 403 de toute façon.
 import { useEffect, useState } from "react";
 import { api, ErreurApi } from "@/lib/api/navigateur";
 import { identifiantAppareil } from "@/lib/appareil";

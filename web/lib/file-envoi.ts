@@ -1,5 +1,5 @@
 // File d'envoi hors ligne (IndexedDB via Dexie) : une fiche remplie sans réseau attend ici, avec son
-// client_uuid, et part au retour du réseau. DocAgent est idempotent par client_uuid : renvoyer une
+// client_uuid, et part au retour du réseau. L'API est idempotente par client_uuid : renvoyer une
 // fiche déjà reçue ne crée jamais de doublon.
 "use client";
 import Dexie, { type EntityTable } from "dexie";

@@ -1,10 +1,10 @@
-// Client de l'API pour le RENDU SERVEUR de Next : appelle DocAgent directement sur le réseau
-// caddy_private (http://docagent:3000), sans passer par NPM. Ces lectures sont signées par
-// l'en-tête X-Surf-Interne : DocAgent les exempte des limites par IP (GET seulement, jamais une écriture).
+// Client de l'API pour le RENDU SERVEUR de Next : appelle l'API (surf-api) directement sur le réseau
+// caddy_private (http://surf-api:3000), sans passer par NPM. Ces lectures sont signées par
+// l'en-tête X-Surf-Interne : l'API les exempte des limites par IP (GET seulement, jamais une écriture).
 import "server-only";
 import type { Session, Spot, SpotDetail, Stats } from "./types";
 
-const BASE = process.env.SURF_INTERNAL_URL || (process.env.NODE_ENV === "production" ? "http://docagent:3000" : "http://localhost:3001");
+const BASE = process.env.SURF_INTERNAL_URL || (process.env.NODE_ENV === "production" ? "http://surf-api:3000" : "http://localhost:3001");
 const JETON = () => process.env.SURF_INTERNAL_TOKEN || "";
 
 export class ApiIndisponible extends Error {}
@@ -18,10 +18,10 @@ async function lire<T>(chemin: string): Promise<T | null> {
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {
-    throw new ApiIndisponible(`DocAgent injoignable (${BASE}) : ${(e as Error).message}`);
+    throw new ApiIndisponible(`API injoignable (${BASE}) : ${(e as Error).message}`);
   }
   if (r.status === 404) return null;
-  if (!r.ok) throw new ApiIndisponible(`DocAgent a répondu ${r.status} sur ${chemin}`);
+  if (!r.ok) throw new ApiIndisponible(`L'API a répondu ${r.status} sur ${chemin}`);
   return (await r.json()) as T;
 }
 

@@ -1,7 +1,7 @@
-// Contrat de l'API de DocAgent (/api/fiches et /api/ia), tel que le sérialiseur public le renvoie.
+// Contrat de l'API Surfrider (/api/fiches et /api/ia), tel que le sérialiseur public le renvoie.
 // appareil_id et client_uuid n'apparaissent jamais dans une réponse : ils ne sont pas dans ces types.
 
-/** Conditions en cache (Open-Meteo via DocAgent, rafraîchies toutes les 30 min). null tant que rien n'est reçu. */
+/** Conditions en cache (Open-Meteo via l'API, rafraîchies toutes les 30 min). null tant que rien n'est reçu. */
 export type Houle = { hauteur_m: number | null; periode_s: number | null; direction_deg: number | null };
 export type Conditions = {
   heure?: string;
@@ -88,7 +88,7 @@ export type Stats = {
   par_mois: Array<{ mois: string; sessions: number; heures: number }>;
 };
 
-/** Fiche envoyée par le web ou la PWA (POST /api/fiches/sessions). Tout autre champ est refusé par DocAgent. */
+/** Fiche envoyée par le web ou la PWA (POST /api/fiches/sessions). Tout autre champ est refusé par l'API. */
 export type NouvelleSession = {
   client_uuid?: string;
   appareil_id?: string;

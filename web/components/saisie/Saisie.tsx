@@ -1,6 +1,6 @@
 "use client";
 // Saisie d'une session, en quatre temps :
-//   1. récit libre (« 2 h ce matin aux Cavaliers, eau trouble… ») → brouillon par l'IA de DocAgent,
+//   1. récit libre (« 2 h ce matin aux Cavaliers, eau trouble… ») → brouillon par l'IA de l'API,
 //      ou dans le téléphone sans réseau (mêmes heuristiques que le serveur) ;
 //   2. questions de relance pour ce qui manque ;
 //   3. fiche modifiable, en puces pour aller vite ;
@@ -36,7 +36,7 @@ const renseigne = <T extends object>(o: T | undefined): Partial<T> =>
 
 /**
  * Brouillon (récit) → champs du formulaire, avec le spot connu le plus probable. versSession (module partagé
- * avec DocAgent) borne tout comme le schéma de l'API : textes tronqués, entiers arrondis, durée 1..600.
+ * avec l'API) borne tout comme le schéma de l'API : textes tronqués, entiers arrondis, durée 1..600.
  * Sans ces bornes, un brouillon hors limites partait en 400, et restait « Refusée » dans la file hors ligne.
  */
 function versFormulaire(b: Brouillon, spots: Spot[], actuel: Formulaire): Formulaire {
@@ -69,7 +69,7 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [resultat, setResultat] = useState<{ id?: string; enFile: boolean } | null>(null);
   // Un identifiant par fiche, pas par clic : un double envoi (clic répété, réseau qui revient) ne crée
-  // jamais de doublon côté DocAgent. Il n'est renouvelé qu'après un envoi réussi ou une mise en file.
+  // jamais de doublon côté API. Il n'est renouvelé qu'après un envoi réussi ou une mise en file.
   const clientUuid = useRef<string | null>(null);
   const t = useT();
   const langue = useLangue();
@@ -80,7 +80,7 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
     chargerSpots().then(setSpots);
   }, []);
 
-  /** Récit → brouillon. L'IA de DocAgent si elle répond, sinon le téléphone (heuristiques, sans réseau). */
+  /** Récit → brouillon. L'IA de l'API si elle répond, sinon le téléphone (heuristiques, sans réseau). */
   async function preparer(texte: string, precedente?: Brouillon["fiche"]) {
     setOccupe(true);
     setMessage(null);
