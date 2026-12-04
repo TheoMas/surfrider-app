@@ -4,17 +4,20 @@
 //     POST /api/ia/analyze            { text, agents? } → flux SSE (progression des agents en direct)
 //     POST /api/ia/analyze?format=md  corps texte brut  → rapport Markdown
 //     POST /api/ia/surf/session       récit libre → brouillon de fiche + relances (n'enregistre rien)
+//     POST /api/ia/verifier           multipart « fichier » (.txt .md .pdf .docx, 10 Mo) → même flux que analyze
 //     POST /api/ia/fiabilite          { text } → Info ou intox : score, critères, incertitude
 //     POST /api/ia/rapport            { du?, au?, spots? } → rapport Surfrider depuis les fiches (export : reports/:id/export)
 //     POST /api/ia/chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
 //     GET  /api/ia/reports/:id/export?format=md|json
 //     GET  /api/ia/status · GET /api/ia/knowledge?q= · POST /api/ia/reset (jeton admin)
 //   /mcp                              serveur MCP HTTP (jeton bearer) → voir mcp-http.js
-// Les écrans texte de curl (terminal.js) passent avant la page de démo HTML.
+// Les écrans texte de curl (terminal.js) passent avant tout. La page de démo est sous /docagent ;
+// un navigateur sur / y est renvoyé (302) tant que le site Next ne prend pas la racine.
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runPipeline, DEFAULT_AGENTS } from "./orchestrator.js";
+import { runPipeline, DEFAULT_AGENTS, ROLES } from "./orchestrator.js";
+import { lireDocument, DocumentRefuse } from "./documents.js";
 import { toJSON, toMarkdown } from "./export.js";
 import { aiStatus, installedModels, resetAI, warmUp, startHealthMonitor, probeAll } from "./llm.js";
 import { KnowledgeBase } from "./rag.js";
@@ -63,16 +66,23 @@ app.use(express.json({ limit: "256kb" }));
 app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
 const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl, /api/fiches et le MCP
-// Les modèles : un compteur de débit par usage (une analyse ne consomme pas le quota de /verifier),
-// mais les mêmes places sur les GPU (DOCAGENT_MAX_PER_IP, DOCAGENT_MAX_ANALYSES) pour tous.
-const analyser = guard(limits.analyze);
-const surGpu = (name) => guard({ ...limits.analyze, name, slots: analyser.slots });
+const limiteAnalyse = guard(limits.analyze); // analyses (texte, fichier web, curl /verifier) : un seul compteur
+// Les autres usages des modèles ont chacun leur compteur de débit (une analyse ne consomme pas le quota
+// de /verifier), mais les mêmes places sur les GPU (DOCAGENT_MAX_PER_IP, DOCAGENT_MAX_ANALYSES) que l'analyse.
+const surGpu = (name) => guard({ ...limits.analyze, name, slots: limiteAnalyse.slots });
 const fiabiliser = surGpu("vérification de fiabilité");
 const rapporter = surGpu("rapport");
 const discuter = surGpu("assistant");
 const remplir = guard(limits.surf); // récit → fiche (web et MCP)
-app.use(terminalRouter(db, { limiteGenerale, enregistrer })); // AVANT la page de démo : curl / doit recevoir du texte
-app.use(express.static(path.join(root, "public"), { cacheControl: false }));
+/** Pipeline pour curl /verifier : même chemin que /api/ia/analyze, rapport public gardé pour l'export. */
+const analyser = async (texte, { onEvent, signal } = {}) => {
+  const report = publicReport(await runPipeline(texte, { kb, signal, onEvent: (e) => onEvent?.(publicEvent(e)) }));
+  keepReport(report);
+  return report;
+};
+app.use(terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse, analyser })); // AVANT la page de démo
+app.get("/", (req, res) => res.redirect(302, "/docagent/"));
+app.use("/docagent", express.static(path.join(root, "public"), { cacheControl: false }));
 
 // MCP HTTP : jeton bearer, puis la même limite générale que l'API (curl et /mcp sont hors de /api).
 app.all("/mcp", limiteGenerale, mcpHandler({ db, kb, limites: { enregistrer, surf: remplir, fiabilite: fiabiliser } }));
@@ -81,7 +91,7 @@ app.use("/api", limiteGenerale);
 app.use("/api/fiches", fichesRouter(db, limits, { enregistrer }));
 
 app.get("/api/ia/status", async (req, res) =>
-  res.json({ ai: publicStatus(aiStatus()), installedModels: publicModels(await installedModels()), agents: DEFAULT_AGENTS, knowledgeChunks: kb.chunks.length })
+  res.json({ ai: publicStatus(aiStatus()), installedModels: publicModels(await installedModels()), agents: DEFAULT_AGENTS, roles: ROLES, knowledgeChunks: kb.chunks.length })
 );
 
 // Après avoir lancé Ollama ou téléchargé le modèle : réessayer sans redémarrer le serveur.
@@ -97,18 +107,36 @@ process.on("uncaughtException", (e) => console.error("[docagent] exception non g
 
 app.get("/api/ia/knowledge", (req, res) => res.json(kb.search(String(req.query.q || ""), 5)));
 
-app.post("/api/ia/analyze", analyser, async (req, res) => {
+app.post("/api/ia/analyze", limiteAnalyse, (req, res) => {
   const text = typeof req.body === "string" ? req.body : req.body?.text;
   if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
   if (text.length > MAX_CHARS) return res.status(413).json({ error: `Document trop long (max ${MAX_CHARS} caractères).` });
   const agents = Array.isArray(req.body?.agents) ? req.body.agents.filter((a) => DEFAULT_AGENTS.includes(a)) : DEFAULT_AGENTS;
+  return repondreAnalyse(req, res, text, { agents });
+});
 
+// Document .txt, .md, .pdf ou .docx (glisser-déposer du site) : texte extrait en mémoire, puis le même
+// pipeline et la même réponse que /analyze. Le premier événement du flux donne le texte extrait.
+app.post("/api/ia/verifier", limiteAnalyse, async (req, res) => {
+  let doc;
+  try {
+    doc = await lireDocument(req, { maxCaracteres: MAX_CHARS });
+  } catch (e) {
+    if (!(e instanceof DocumentRefuse)) throw e;
+    return res.status(e.status).json({ error: e.message });
+  }
+  return repondreAnalyse(req, res, doc.texte, { agents: DEFAULT_AGENTS, document: doc });
+});
+
+/** Réponse d'analyse commune : rapport Markdown ou JSON (?format=), sinon flux SSE de la progression. */
+async function repondreAnalyse(req, res, text, { agents, document }) {
+  const infoDoc = document && { nom: document.nom, format: document.format, caracteres: document.caracteres, tronque: document.tronque };
   // Si le client part avant la fin, on interrompt les appels aux modèles (GPU libéré pour les autres).
   const ctrl = new AbortController();
   res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
 
   if (req.query.format === "md" || req.query.format === "json") {
-    const report = publicReport(await runPipeline(text, { agents, kb, signal: ctrl.signal }));
+    const report = { ...publicReport(await runPipeline(text, { agents, kb, signal: ctrl.signal })), ...(infoDoc && { document: infoDoc }) };
     keepReport(report);
     return req.query.format === "md"
       ? res.type("text/plain; charset=utf-8").send(toMarkdown(report))
@@ -116,9 +144,10 @@ app.post("/api/ia/analyze", analyser, async (req, res) => {
   }
 
   // X-Accel-Buffering : sans ça, nginx retient le flux et la progression n'arrive qu'à la fin.
-  res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.flushHeaders();
   const send = (e) => { if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(publicEvent(e))}\n\n`); };
+  if (infoDoc) send({ type: "document", ...infoDoc, texte: text });
   try {
     const report = await runPipeline(text, { agents, kb, onEvent: send, signal: ctrl.signal });
     keepReport(publicReport(report));
@@ -126,7 +155,7 @@ app.post("/api/ia/analyze", analyser, async (req, res) => {
     send({ type: "error", message: e.message });
   }
   res.end();
-});
+}
 
 // Sujet Surfrider : récit libre d'une session → fiche structurée + questions de relance.
 //   POST /api/ia/surf/session { text, aujourdhui?, fichePrecedente? } — n'enregistre rien : le front affiche,

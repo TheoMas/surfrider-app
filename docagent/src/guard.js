@@ -2,6 +2,7 @@
 // donc on limite par IP (débit + requêtes simultanées), on plafonne le total d'analyses en cours,
 // on réserve les routes d'administration et on masque les adresses internes des machines.
 import { timingSafeEqual } from "node:crypto";
+import { masquerMachines } from "./llm.js"; // import circulaire sans risque : utilisé seulement à l'appel
 
 const env = process.env;
 /**
@@ -115,7 +116,7 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20, slots: 
     if (slot.error) {
       res.set("Retry-After", String(retryAfterBusyS));
       return slot.error === "ip"
-        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.`)
+        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours : attends qu'elle se termine, puis réessaie dans ${humanDelay(retryAfterBusyS)}.`)
         : refus(req, res, 503, `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.`);
     }
     res.on("close", slot.release);
@@ -194,7 +195,8 @@ export function requireAdmin(req, res, next) {
 
 const URL_RE = /\bhttps?:\/\/[^\s"'),;]+/gi;
 const IP_RE = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g;
-const scrub = (s) => (typeof s === "string" ? s.replace(URL_RE, "[adresse interne]").replace(IP_RE, "[adresse interne]") : s);
+/** Adresses (URL, IP) et noms des machines (terminator…) remplacés : en public, une machine n'est qu'un rôle. */
+const scrub = (s) => (typeof s === "string" ? masquerMachines(s.replace(URL_RE, "[adresse interne]").replace(IP_RE, "[adresse interne]")) : s);
 
 /** État des modèles sans URL ni IP : on garde les noms (pc, terminator, mac), zones et métriques. */
 export function publicStatus(ai) {
@@ -202,8 +204,10 @@ export function publicStatus(ai) {
   return {
     ...ai,
     reason: scrub(ai.reason),
+    routes: Object.fromEntries(Object.entries(ai.routes ?? {}).map(([a, n]) => [a, scrub(n)])),
     endpoints: ai.endpoints.map(({ url, ...e }) => ({
       ...e,
+      name: scrub(e.name),
       lastError: scrub(e.lastError),
       events: (e.events ?? []).map((ev) => ({ ...ev, msg: scrub(ev.msg) })),
     })),
@@ -211,19 +215,23 @@ export function publicStatus(ai) {
 }
 
 /** Modèles installés par machine, sans URL. */
-export const publicModels = (list) => (isPublic() && Array.isArray(list) ? list.map(({ url, ...m }) => ({ ...m, error: scrub(m.error) })) : list);
+export const publicModels = (list) => (isPublic() && Array.isArray(list) ? list.map(({ url, ...m }) => ({ ...m, name: scrub(m.name), error: scrub(m.error) })) : list);
 
 const publicRun = (run) => {
   if (!run || typeof run !== "object") return run;
   const { hosts, ...rest } = run;
-  return { ...rest, reason: scrub(rest.reason) };
+  return { ...rest, reason: scrub(rest.reason), ...(rest.served_by && { served_by: rest.served_by.map(scrub) }) };
 };
 
 /** Rapport sans adresses internes. Le contenu du document (résultats des agents) n'est pas touché. */
 export function publicReport(report) {
   if (!isPublic() || !report) return report;
   const runs = Object.fromEntries(Object.entries(report.runs ?? {}).map(([k, v]) => [k, publicRun(v)]));
-  const frugalite = report.frugalite && { ...report.frugalite, donnees_envoyees_hors_machine: scrub(report.frugalite.donnees_envoyees_hors_machine) };
+  const frugalite = report.frugalite && {
+    ...report.frugalite,
+    serveurs: (report.frugalite.serveurs ?? []).map(scrub),
+    donnees_envoyees_hors_machine: scrub(report.frugalite.donnees_envoyees_hors_machine),
+  };
   return { ...report, ai: publicStatus(report.ai), runs, ...(frugalite && { frugalite }) };
 }
 

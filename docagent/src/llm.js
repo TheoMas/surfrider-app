@@ -22,6 +22,7 @@
 // ou « internet ». Le rapport indique où les données sont allées.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
+import { isPublic } from "./guard.js";
 
 const env = process.env;
 const DEFAULT_MODEL = env.DOCAGENT_MODEL || "qwen3:14b";
@@ -77,7 +78,24 @@ export class Cancelled extends AIUnavailable {}
 
 const offline = () => env.DOCAGENT_OFFLINE === "1";
 const up = (e) => Date.now() >= e.downUntil;
-export const label = (ep) => `${ep.name} · ${ep.model}`;
+/** Nom public d'une machine : son rôle (principal, relecteur, secours), jamais son nom ni son adresse. */
+export function alias(ep) {
+  const i = ENDPOINTS.indexOf(ep);
+  return i === 0 ? "modèle principal" : i === 1 ? "modèle relecteur" : `modèle de secours ${i - 1}`;
+}
+/** En public (site, curl, MCP), une machine n'est désignée que par son rôle ; en local, par son nom. */
+export const nomPublic = (ep) => (isPublic() ? alias(ep) : ep.name);
+export const label = (ep) => `${nomPublic(ep)} · ${ep.model}`;
+
+const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Remplace les noms et noms d'hôte des machines par leur rôle dans un texte public (messages d'erreur…). */
+export function masquerMachines(texte) {
+  if (typeof texte !== "string") return texte;
+  const paires = ENDPOINTS.flatMap((e) => [[e.name, alias(e)], [e.host, alias(e)]])
+    .filter(([k]) => k && !/^[\d.:[\]]+$/.test(k)) // les IP sont masquées ailleurs
+    .sort((a, b) => b[0].length - a[0].length);
+  return paires.reduce((t, [k, v]) => t.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${echapper(k)}(?![\\p{L}\\p{N}_])`, "giu"), v), texte);
+}
 
 function logEvent(ep, msg) {
   ep.events.push({ at: new Date().toISOString(), msg });
@@ -120,7 +138,7 @@ export function aiStatus() {
   const alive = ENDPOINTS.filter(up);
   return {
     available,
-    reason: offline() ? "mode sans modèle forcé (DOCAGENT_OFFLINE=1)" : available ? null : endpoints.map((e) => `${e.name} : ${e.lastError}`).join(" ; "),
+    reason: offline() ? "mode sans modèle forcé (DOCAGENT_OFFLINE=1)" : available ? null : ENDPOINTS.map((e) => `${nomPublic(e)} : ${e.lastError}`).join(" ; "),
     endpoints,
     routes: Object.fromEntries(Object.entries(ROUTES).map(([a, i]) => [a, ENDPOINTS[i]?.name ?? ENDPOINTS[0].name])),
     crossCheck: alive.length >= 2 && new Set(alive.map((e) => e.model)).size >= 2,
@@ -273,7 +291,7 @@ export async function ask({ system, prompt, schema, route, avoid }) {
       return await attempt(ep);
     } catch (e) {
       if (e instanceof Cancelled) throw e;
-      errors.push(`${ep.name} : ${e.message}`);
+      errors.push(`${nomPublic(ep)} : ${e.message}`);
       if (e.retryAfter) markDown(ep, e);
       if (!e.badOutput) onlyBadOutput = false;
     }
@@ -284,7 +302,7 @@ export async function ask({ system, prompt, schema, route, avoid }) {
       return await attempt(order[0]);
     } catch (e) {
       if (e instanceof Cancelled) throw e;
-      errors.push(`${order[0].name} (2e essai) : ${e.message}`);
+      errors.push(`${nomPublic(order[0])} (2e essai) : ${e.message}`);
     }
   }
   throw new AIUnavailable(errors.join(" ; "));
@@ -478,7 +496,7 @@ export function privacySummary(hosts) {
   const used = ENDPOINTS.filter((e) => hosts.includes(e.host));
   if (!used.length || used.every((e) => e.zone === "machine")) return { niveau: "machine", texte: "aucune" };
   const internet = used.filter((e) => e.zone === "internet");
-  if (internet.length) return { niveau: "internet", texte: `vers ${[...new Set(internet.map((e) => e.host))].join(", ")} (hors réseau privé)` };
+  if (internet.length) return { niveau: "internet", texte: isPublic() ? "vers un serveur hors réseau privé" : `vers ${[...new Set(internet.map((e) => e.host))].join(", ")} (hors réseau privé)` };
   const remote = used.filter((e) => e.zone !== "machine");
-  return { niveau: "réseau privé", texte: `uniquement vers ${[...new Set(remote.map((e) => e.name))].join(", ")} (réseau privé de l'équipe)` };
+  return { niveau: "réseau privé", texte: `uniquement vers ${[...new Set(remote.map(nomPublic))].join(", ")} (réseau privé de l'équipe)` };
 }

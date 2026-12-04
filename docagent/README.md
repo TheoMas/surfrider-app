@@ -203,7 +203,13 @@ Deux préfixes : **`/api/fiches`** pour les données (SQLite, jamais de modèle 
 | `/vague` | une vague animée en flux, moins de 3 s |
 | `POST /sessions` | `curl …/sessions -d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"` : fiche `non_verifiee`, source `curl`, aucun champ de santé, `DOCAGENT_RATE_FICHES` (même compteur que l'API) |
 
+| `/verifier` | `curl -F fichier=@rapport.pdf …/verifier` : vérification IA d'un document (.txt .md .pdf .docx, 10 Mo), progression des agents puis verdict |
+
 Toute autre route renvoie l'aide (404). `Vary: User-Agent` et `Cache-Control: no-store` sur toutes les réponses. Seule ligne autorisée au-delà de 80 colonnes : l'adresse web d'une fiche, seule sur sa ligne pour rester cliquable.
+
+**Page web** : `/docagent/` (un navigateur sur `/` y est renvoyé en 302 tant que Next ne prend pas la racine). Design system Surfrider (tokens en variables CSS, thèmes clair et sombre, polices auto-hébergées), dépôt de fichier par glisser-déposer ou bouton. Les documents passent par `POST /api/ia/verifier` ([src/documents.js](src/documents.js)) : extension et signature vérifiées, lus en mémoire, jamais écrits sur disque, puis le même pipeline que `/api/ia/analyze`.
+
+**Pas de nom de machine en public** : en mode public, une machine n'est désignée que par son rôle (« modèle principal », « modèle relecteur ») dans `/api/ia/*`, les rapports, les erreurs et curl. `/api/ia/status` expose `roles` : chaque agent, son rôle et ce qu'il fait pendant l'analyse.
 
 **Conditions** ([src/meteo.js](src/meteo.js)) : tâche de fond toutes les 30 min, un appel groupé par API Open-Meteo (Marine et Forecast) pour tous les spots, résultat dans `conditions_cache`. Les écrans ne lisent que ce cache ; en cas de panne, les dernières conditions restent servies avec leur heure. `DOCAGENT_METEO=0` coupe la tâche.
 

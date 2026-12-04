@@ -12,6 +12,7 @@ import { ACTIVITES } from "./surf-heuristiques.js";
 import { SessionInput, erreurs } from "./fiches.js";
 import { isPublic } from "./guard.js";
 import * as E from "./ecrans.js";
+import { lireDocument, DocumentRefuse } from "./documents.js";
 
 export { LARGEUR, sansAnsi } from "./ecrans.js";
 
@@ -35,7 +36,12 @@ export function site(req) {
   return `${req.protocol}://${host}`;
 }
 
-const ctx = (req) => E.contexte({ plain: "plain" in req.query, site: site(req) });
+let dbExemples = null; // posé par terminalRouter : exemples réels (une session qui existe) dans l'aide
+const ctx = (req) => {
+  const derniere = dbExemples?.listSessions({ limit: 1 })[0];
+  return E.contexte({ plain: "plain" in req.query, site: site(req), ex: { spot: "anglet-les-cavaliers", session: derniere?.id.slice(0, 8) } });
+};
+const MAX_CARACTERES = 60_000;
 
 // ───────────────────────── POST /sessions (curl -d) ─────────────────────────
 
@@ -104,7 +110,8 @@ export function versFiche(d) {
  * limiteGenerale : DOCAGENT_RATE_LIGHT, partagée avec /api. enregistrer : DOCAGENT_RATE_FICHES, la même
  * instance que POST /api/fiches/sessions (un seul compteur par IP réelle, X-Forwarded-For via trust proxy).
  */
-export function terminalRouter(db, { limiteGenerale, enregistrer }) {
+export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse, analyser }) {
+  dbExemples = db;
   const r = express.Router();
   r.use((req, res, next) => {
     if (!estTerminal(req) || horsTerminal(req.path)) return next("router");
@@ -176,6 +183,34 @@ export function terminalRouter(db, { limiteGenerale, enregistrer }) {
       res.write(`\x1b[${E.VAGUE_HAUTEUR}A${E.imageVague(i, c).join("\n")}\n`);
     }
     if (!res.destroyed) res.end(`\n  ${c.c("gras", "Surfrider App")} ${c.c("dim", "· curl /aide pour la suite")}\n\n`);
+  });
+
+  // Vérification d'un document : curl -F fichier=@rapport.pdf …/verifier. Progression des agents au fil
+  // de l'eau, puis le verdict. Le fichier reste en mémoire ; même pipeline et même limite que le site.
+  r.get("/verifier", (req, res) => envoyer(res, E.aideVerifier(ctx(req))));
+  if (limiteAnalyse && analyser) r.post("/verifier", limiteAnalyse, async (req, res) => {
+    const c = ctx(req);
+    let doc;
+    try {
+      doc = await lireDocument(req, { maxCaracteres: MAX_CARACTERES });
+    } catch (e) {
+      if (!(e instanceof DocumentRefuse)) throw e;
+      return envoyer(res, E.erreur(c, e.message, [], E.aideVerifier(c).split("\n")), e.status);
+    }
+    const ctrl = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+    res.set("X-Accel-Buffering", "no");
+    res.status(200).write(E.enteteVerification(c, { ...doc, limite: MAX_CARACTERES }));
+    try {
+      const report = await analyser(doc.texte, {
+        signal: ctrl.signal,
+        onEvent: (e) => { if (e.type === "agent_done" && !res.destroyed) res.write(E.ligneAgent(c, e)); },
+      });
+      if (!res.destroyed) res.end(E.ecranVerdict(c, report));
+    } catch (e) {
+      console.error("[docagent] /verifier :", e);
+      if (!res.destroyed) res.end(E.erreur(c, "La vérification a échoué. Réessaie dans un instant.", []));
+    }
   });
 
   // Toute autre route (ou méthode) : l'aide, avec un message clair.
