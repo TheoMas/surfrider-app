@@ -13,7 +13,7 @@ export type Conditions = {
   air_c?: number | null;
   code_meteo?: number | null;
   recu_le: string;
-  /** Heure de la dernière réponse reçue de l'API marine (houle, eau) et de l'API météo (vent, air), si DocAgent les donne. */
+  /** Heure de la dernière réponse de l'API marine (houle, eau) et de l'API météo (vent, air). recu_le = la plus ancienne. */
   marine_recu_le?: string | null;
   meteo_recu_le?: string | null;
 } | null;
@@ -71,6 +71,8 @@ export type Session = {
 export type SpotDetail = Omit<Spot, "sessions_du_mois" | "distance_km"> & {
   site_officiel: string | null;
   pollution_signalee: { dechets: number; eau_trouble: number; odeur: number; mousse_ou_irisation: number };
+  /** Nombre de dernières sessions (hors démo) sur lesquelles pollution_signalee est calculée. */
+  sessions_comptees?: number;
   dernieres_sessions: Session[];
 };
 
@@ -78,8 +80,10 @@ export type Stats = {
   sessions: number;
   heures_dans_l_eau: number;
   non_verifiees: number;
-  /** Fiches de démonstration, exclues des chiffres ci-dessus (si DocAgent le renvoie). */
+  /** Fiches de démonstration, exclues de tous les agrégats (comptées ici seulement). */
   demo?: number;
+  /** true : les agrégats comptent aussi les fiches non vérifiées (leur nombre : non_verifiees). */
+  inclut_non_verifiees?: boolean;
   par_spot: Array<{ id: string; nom: string; ville: string; sessions: number; heures: number; dechets: number; eau_trouble: number; odeur: number; mousse_ou_irisation: number }>;
   par_mois: Array<{ mois: string; sessions: number; heures: number }>;
 };

@@ -39,7 +39,7 @@ const renseigne = <T extends object>(o: T | undefined): Partial<T> =>
  */
 function versFormulaire(b: Brouillon, spots: Spot[], actuel: Formulaire): Formulaire {
   const f = b.fiche;
-  const corps = versSession(f);
+  const corps = versSession(f); // spot retrouvé à part (liste gardée dans le téléphone)
   const spot = trouverSpot(spots, f.spot, f.ville);
   return {
     ...actuel,

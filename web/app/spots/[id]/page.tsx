@@ -77,7 +77,7 @@ async function Spot({ params }: { params: PageProps<"/spots/[id]">["params"] }) 
               ))}
             </dl>
           )}
-          <p className="sf-micro mt-s3 text-white/80">Sur les {s.dernieres_sessions.length} dernières sessions.</p>
+          <p className="sf-micro mt-s3 text-white/80">Sur les {s.sessions_comptees ?? s.dernieres_sessions.length} dernières sessions (hors démo).</p>
         </div>
       </section>
 

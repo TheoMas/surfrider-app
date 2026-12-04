@@ -3,6 +3,7 @@
 "use client";
 import { api } from "./api/navigateur";
 import type { Spot } from "./api/types";
+import { trouverSpot as trouverSpotCommun } from "./commun";
 
 const CLE = "surf.spots";
 
@@ -24,23 +25,7 @@ export async function chargerSpots(): Promise<Spot[]> {
   }
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/^(la |le |les |l')/, "").trim();
-
-/** Spot connu le plus probable pour un nom et une ville tirés du récit, ou null. */
+/** Spot connu le plus probable pour un nom et une ville tirés du récit, ou null (même algorithme que le MCP). */
 export function trouverSpot(spots: Spot[], nom: string | null, ville: string | null): Spot | null {
-  if (!nom && !ville) return null;
-  const n = nom ? norm(nom) : "", v = ville ? norm(ville) : "";
-  let meilleur: Spot | null = null, score = 0;
-  for (const s of spots) {
-    const sn = norm(s.nom), sv = norm(s.ville);
-    let p = 0;
-    if (n && (sn === n || sn.includes(n) || n.includes(sn))) p += 3;
-    if (v && (sv === v || sv.includes(v) || v.includes(sv))) p += 1;
-    if (!n && v && sv.includes(v)) p += 1;
-    if (p > score) {
-      meilleur = s;
-      score = p;
-    }
-  }
-  return score >= 3 || (score >= 1 && !nom) ? meilleur : null;
+  return trouverSpotCommun({ spot: nom, ville }, spots);
 }
