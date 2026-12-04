@@ -2,17 +2,30 @@
 // produits, symptômes, vérifications et relances. Module PUR : aucun import, ni node:*, ni process,
 // ni appel à un modèle. Il tourne à l'identique sur le serveur (surf.js) et dans le navigateur
 // (PWA hors ligne, défi Frugal AI) : sans réseau, le récit devient une fiche dans le téléphone.
+// Seul import : surf-commun.js, module pur lui aussi (clés et libellés communs à toutes les faces).
+import { DISCIPLINES, SYMPTOMES as LISTE_SYMPTOMES } from "./surf-commun.js";
 
-export const ACTIVITES = ["surf", "bodyboard", "longboard", "kitesurf", "windsurf", "wingfoil", "paddle", "natation", "plongee", "autre"];
+/** Clés des disciplines (libellés : DISCIPLINES de surf-commun.js). */
+export const ACTIVITES = DISCIPLINES.map((d) => d.cle);
 export const PRODUITS = ["aucun", "creme_solaire", "parfum_deodorant", "creme_hydratante", "maquillage", "essence", "cigarette", "engrais_pesticides", "peintures", "autre"];
-export const SYMPTOMES = ["otite", "gastro_enterite", "irritation_cutanee", "conjonctivite", "autre"];
+/** Clés des symptômes (gastro, irritation, conjonctivite, orl, autre) : libellés dans surf-commun.js. */
+export const SYMPTOMES = LISTE_SYMPTOMES.map((s) => s.cle);
 
 
 // ───────────────────────── Dates et heures ─────────────────────────
 export const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
 const strip = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const iso = (d) => d.toISOString().slice(0, 10);
+const iso = (d) => (Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10));
+/** Vraie date AAAA-MM-JJ (2026-02-31 et 2026-13-01 refusées). */
+export const dateValide = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === "string" ? s : "");
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+};
+/** Date de référence sûre : celle donnée si elle est valide, sinon aujourd'hui. */
+export const dateReference = (s) => (dateValide(s) ? s : new Date().toISOString().slice(0, 10));
 const addDays = (d, k) => new Date(d.getTime() + k * 86_400_000);
 export const toMin = (hhmm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? ""); return m ? +m[1] * 60 + +m[2] : null; };
 const toHHMM = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
@@ -86,9 +99,9 @@ export function heuristicFiche(text, ref) {
   if (has(/peinture/)) produits.push("peintures");
   const negatedProducts = has(/\b(pas|aucun|sans) (de )?(creme|produit)/);
   const symptomes = [];
-  if (has(/otite|mal (?:a|aux) l'?oreille|oreille/)) symptomes.push("otite");
-  if (has(/gastro|diarrh|vomi|mal au ventre/)) symptomes.push("gastro_enterite");
-  if (has(/irritation|boutons|demangeaison|rougeur|gratte/)) symptomes.push("irritation_cutanee");
+  if (has(/otite|mal (?:a|aux) l'?oreille|oreille|sinus|mal a la gorge/)) symptomes.push("orl");
+  if (has(/gastro|diarrh|vomi|mal au ventre/)) symptomes.push("gastro");
+  if (has(/irritation|boutons|demangeaison|rougeur|gratte/)) symptomes.push("irritation");
   if (has(/conjonctivite|yeux qui piquent|yeux rouges/)) symptomes.push("conjonctivite");
   const noDechets = has(/\b(pas|aucun|sans) (de )?dechets?\b|\beau (tres )?propre\b|rien vu/);
   const dechets = has(/dechet|plastique|sac|bouteille|canette|megot|filet|polystyrene|ordure/) && !noDechets;
@@ -155,13 +168,13 @@ export function checkFiche(f, ref) {
 }
 
 const RELANCES = [
-  ["spot", (f) => !f.spot, "Sur quel spot (quelle plage) as-tu surfé ?"],
+  ["spot", (f) => !f.spot, "Sur quel spot (quelle plage) avez-vous pratiqué ?"],
   ["ville", (f) => !f.ville, "Dans quelle ville ou commune ?"],
-  ["date", (f) => !f.date, "C'était quel jour ?"],
-  ["heure_debut", (f) => !f.heure_debut, "À quelle heure es-tu entré·e dans l'eau ?"],
-  ["duree_minutes", (f) => !f.duree_minutes, "Combien de temps es-tu resté·e dans l'eau ?"],
-  ["produits", (f) => !f.produits.length, "As-tu utilisé des produits aujourd'hui (crème solaire, déodorant, parfum, maquillage…) ? Réponds « aucun » sinon."],
-  ["pollution", (f) => Object.values(f.pollution).every((v) => v === null), "As-tu remarqué une pollution (déchets, eau trouble, odeur, mousse) ?"],
+  ["date", (f) => !f.date, "Quel jour était-ce ?"],
+  ["heure_debut", (f) => !f.heure_debut, "À quelle heure êtes-vous entré·e dans l'eau ?"],
+  ["duree_minutes", (f) => !f.duree_minutes, "Combien de temps êtes-vous resté·e dans l'eau ?"],
+  ["produits", (f) => !f.produits.length, "Avez-vous utilisé des produits aujourd'hui (crème solaire, déodorant, parfum, maquillage…) ? Répondez « aucun » sinon."],
+  ["pollution", (f) => Object.values(f.pollution).every((v) => v === null), "Avez-vous remarqué une pollution (déchets, eau trouble, odeur, mousse) ?"],
   ["frequentation", (f) => Object.values(f.frequentation).every((v) => v === null), "Combien de personnes environ dans l'eau (surfeurs, baigneurs) ? Des bateaux ?"],
 ];
 
@@ -172,12 +185,16 @@ export function missingFields(f) {
 
 /** Fusionne une fiche précédente et de nouvelles informations (réponse à une relance). */
 export function mergeFiche(prev, next) {
-  if (!prev) return next;
+  if (!prev || typeof prev !== "object") return next;
   const pick = (a, b2) => (b2 !== null && b2 !== undefined ? b2 : a);
   const out = { ...prev };
   for (const [k, v] of Object.entries(next)) {
-    if (Array.isArray(v)) out[k] = [...new Set([...(prev[k] ?? []), ...v])];
-    else if (v && typeof v === "object") out[k] = Object.fromEntries(Object.keys({ ...prev[k], ...v }).map((kk) => [kk, pick(prev[k]?.[kk], v[kk])]));
+    // Fiche précédente venue du client : une liste ou un objet attendu peut être d'un autre type.
+    if (Array.isArray(v)) out[k] = [...new Set([...(Array.isArray(prev[k]) ? prev[k] : []), ...v])];
+    else if (v && typeof v === "object") {
+      const p = prev[k] && typeof prev[k] === "object" && !Array.isArray(prev[k]) ? prev[k] : {};
+      out[k] = Object.fromEntries(Object.keys({ ...p, ...v }).map((kk) => [kk, pick(p[kk], v[kk])]));
+    }
     else out[k] = pick(prev[k], v);
   }
   return out;
@@ -208,7 +225,7 @@ export const DONNEES_SENSIBLES =
  * Même résultat que remplirFiche() en mode dégradé (heuristiques + calculs + relances).
  */
 export function ficheHorsLigne({ text, aujourdhui, fichePrecedente } = {}) {
-  const ref = aujourdhui || new Date().toISOString().slice(0, 10);
+  const ref = dateReference(aujourdhui);
   const fiche = mergeFiche(fichePrecedente, heuristicFiche(text, ref));
   const anomalies = checkFiche(fiche, ref);
   return {
