@@ -72,8 +72,9 @@ export function FormSymptomes({ sessionId }: { sessionId: string }) {
       <label className="flex items-start gap-s2 rounded-btn bg-mist p-s3 sf-small">
         <input type="checkbox" required className="mt-1 size-5 shrink-0 accent-[var(--sf-blue)]" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} />
         <span>
-          J&apos;accepte que ces informations de santé soient transmises à Surfrider Foundation pour étudier le lien entre
-          qualité de l&apos;eau et santé des pratiquants. Elles ne sont jamais affichées publiquement et sont supprimées à la
+          J&apos;accepte que ces informations de santé soient enregistrées par l&apos;équipe de Surfrider App (projet étudiant,
+          sans lien officiel avec Surfrider Foundation Europe) pour étudier le lien entre qualité de l&apos;eau et santé
+          des pratiquants. Elles ne sont jamais affichées publiquement et sont supprimées à la
           fin de l&apos;évaluation du projet.
         </span>
       </label>

@@ -58,7 +58,7 @@ app.disable("x-powered-by");
 app.use((req, res, next) => {
   // CORS : rien en production (même origine via NPM), localhost:3000 seulement en développement.
   const origin = corsOrigin(req.get("origin"));
-  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil, X-DocAgent-Admin" });
+  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil, X-DocAgent-Admin", "Access-Control-Expose-Headers": "X-Rapport-Id, Retry-After" });
   // Sur toutes les réponses, web comme curl : la même adresse sert du texte ou du HTML selon le User-Agent,
   // aucun cache (navigateur, NPM) ne doit servir l'un à la place de l'autre.
   res.vary("User-Agent");
