@@ -1,8 +1,8 @@
 import { T } from "@/components/i18n/T";
 
 /**
- * Pied de page commun (contrat, règle 1), recopié tel quel dans api/public/index.html.
- * Liens en <a> : identiques des deux côtés, et /docagent est servi hors de Next.
+ * Pied de page commun (contrat, règle 1). L'espace équipe n'y figure plus : il est dans la navigation,
+ * pour les seuls comptes équipe et admin.
  */
 export function PiedDePage() {
   return (
@@ -20,7 +20,6 @@ export function PiedDePage() {
         <nav aria-label="Liens du pied de page / Footer links">
           <ul>
             <li><a href="/methode"><T k="pied.methode" /></a></li>
-            <li><a href="/admin"><T k="pied.admin" /></a></li>
           </ul>
         </nav>
       </div>

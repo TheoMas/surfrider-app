@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { NAVIGATION } from "./liens";
 import { T } from "@/components/i18n/T";
 import { useT } from "@/lib/i18n/client";
+import { estEquipe, useCompte } from "@/lib/api/compte";
 import type { Cle } from "@/lib/i18n";
 
 /** Liens de l'en-tête ; la page courante porte aria-current="page". */
@@ -18,24 +19,19 @@ export function NavStatique() {
 
 function Liens({ chemin }: { chemin: string | null }) {
   const t = useT();
+  const { compte } = useCompte();
+  const equipe = estEquipe(compte);
+  const liens = NAVIGATION.filter((l) => !l.equipe || equipe);
+  // Lien actif : le plus long préfixe (« /admin/documents » ne rend pas « /admin » actif aussi).
+  const actif = chemin === null ? null : liens.map((l) => l.href).filter((h) => chemin === h || chemin.startsWith(`${h}/`)).sort((a, b) => b.length - a.length)[0];
   return (
     <nav className="sf-nav" aria-label={t("nav.aria")}>
       <ul>
-        {NAVIGATION.map(({ href }) => {
-          const libelle = <T k={`nav.${href}` as Cle} />;
-          const actif = chemin !== null && (chemin === href || chemin.startsWith(`${href}/`));
-          const courant = actif ? ("page" as const) : undefined;
-          return (
-            <li key={href}>
-              {/* /docagent est servi par un autre serveur : lien classique, sans préchargement Next. */}
-              {href === "/docagent" ? (
-                <a href={href} aria-current={courant}>{libelle}</a>
-              ) : (
-                <Link href={href} aria-current={courant}>{libelle}</Link>
-              )}
-            </li>
-          );
-        })}
+        {liens.map(({ href }) => (
+          <li key={href}>
+            <Link href={href} aria-current={actif === href ? "page" : undefined}><T k={`nav.${href}` as Cle} /></Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );

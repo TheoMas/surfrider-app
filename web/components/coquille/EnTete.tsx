@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BasculeLangue } from "./BasculeLangue";
 import { BasculeTheme } from "./BasculeTheme";
+import { LienCompte, LienCompteStatique } from "./LienCompte";
 import { NavPrincipale, NavStatique } from "./NavPrincipale";
 
-/** En-tête commun à toutes les pages (web et /docagent) : marque, navigation, bascule de thème. */
+/** En-tête commun à toutes les pages : marque, navigation, compte, bascules de langue et de thème. */
 export function EnTete() {
   return (
     <header className="sf-entete">
@@ -16,6 +17,9 @@ export function EnTete() {
           <NavPrincipale />
         </Suspense>
         <div className="sf-bascules">
+          <Suspense fallback={<LienCompteStatique />}>
+            <LienCompte />
+          </Suspense>
           <BasculeLangue />
           <BasculeTheme />
         </div>
