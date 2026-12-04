@@ -117,3 +117,15 @@ html:not([data-lang="en"]) .sf-l-en {
   .sf-carte { padding: 12px; border-radius: var(--sf-radius-btn); border: 1px solid var(--sf-border-strong); background: var(--sf-bg); }
   .sf-carte-lien { align-self: flex-start; font-weight: 700; color: var(--sf-link); }
 }
+
+/* Lecture à voix haute (synthèse vocale de l'appareil, hors ligne). */
+@layer components {
+  .sf-voix {
+    display: inline-flex; align-items: center; gap: 6px; min-height: var(--sf-tap); padding: 6px 12px;
+    border-radius: var(--sf-radius-pill); box-shadow: inset 0 0 0 2px var(--sf-border-strong);
+    font-weight: 700; font-size: 14px; color: var(--sf-text); cursor: pointer;
+  }
+  .sf-voix:hover, .sf-voix:focus-visible { background: var(--sf-bg-soft); }
+  .sf-voix[aria-pressed="true"] { background: var(--sf-action); color: var(--sf-action-text); box-shadow: none; }
+  .sf-voix--compact { align-self: flex-start; min-height: 36px; min-width: 36px; padding: 6px; justify-content: center; }
+}

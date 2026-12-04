@@ -18,6 +18,7 @@ import { chargerSpots, trouverSpot } from "@/lib/spots-locaux";
 import { aujourdhui, dateLongue, DISCIPLINES, duree, POLLUTIONS, PRODUITS } from "@/lib/format";
 import { versSession } from "@/lib/commun";
 import { T } from "@/components/i18n/T";
+import { LireAVoixHaute } from "@/components/voix/LireAVoixHaute";
 import { dateLongueEn, libelleL, type Cle } from "@/lib/i18n";
 import { useLangue, useT } from "@/lib/i18n/client";
 
@@ -233,7 +234,10 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
 
       {manquants.length > 0 && (
         <section aria-labelledby="relances" className="space-y-s2 rounded-btn border-2 border-sky p-s3">
-          <h2 id="relances" className="sf-h3"><T k="saisie.manque" /></h2>
+          <div className="flex flex-wrap items-center justify-between gap-s2">
+            <h2 id="relances" className="sf-h3"><T k="saisie.manque" /></h2>
+            <LireAVoixHaute textes={manquants.map((m) => m.question)} />
+          </div>
           <ul className="list-disc space-y-1 pl-5 sf-small">{manquants.map((m) => <li key={m.champ}>{m.question}</li>)}</ul>
           <label htmlFor="reponse" className="sr-only"><T k="saisie.reponse" /></label>
           <div className="flex flex-col gap-s2 sm:flex-row">
