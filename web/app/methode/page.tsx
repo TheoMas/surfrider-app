@@ -7,10 +7,22 @@ export const metadata: Metadata = {
 };
 
 // Mesures relevées le 4 décembre 2026 (voir l'environnement sous le tableau).
+// Critères de fiabilité (docagent/src/agents.js, CRITERES) et leur poids dans le score.
+const CRITERES: Array<[string, number]> = [
+  ["Sources citées et vérifiables", 3],
+  ["Chiffres précis et contextualisés", 2],
+  ["Ton neutre (peu d'émotion, pas de sensationnalisme)", 2],
+  ["Cohérence interne", 2],
+  ["Nuance (pas de généralisations absolues)", 1],
+];
+
 const MESURES: Array<[string, string]> = [
   ["Page de saisie, première visite (tout compris)", "269 Ko transférés"],
   ["Dont JavaScript (compressé)", "188 Ko, 13 fichiers"],
+  ["Page de saisie, visites suivantes (cache hors ligne)", "13 Ko transférés"],
   ["Mise en cache pour le hors ligne (une fois)", "970 Ko, carte exclue"],
+  ["Mémoire JavaScript, page de saisie", "6,1 Mo"],
+  ["Mémoire JavaScript, carte des spots", "8,9 Mo"],
   ["Préparer une fiche sans réseau, dans le téléphone", "0,015 ms par récit"],
   ["Code qui prépare la fiche hors ligne", "14 Ko"],
   ["Fiche envoyée au serveur", "422 octets"],
@@ -100,6 +112,53 @@ export default function Methode() {
         </ul>
       </Section>
 
+      <Section titre="Info ou intox : comment le score est calculé" id="info-ou-intox">
+        <p>
+          La page <Link href="/verifier">Info ou intox</Link> ne dit pas « vrai » ou « faux » : elle estime la{" "}
+          <strong>fiabilité</strong> d&apos;un texte à partir d&apos;indices visibles, et montre ce qui reste incertain.
+        </p>
+        <div className="overflow-x-auto rounded-btn bg-mist">
+          <table className="w-full text-left sf-small">
+            <caption className="sr-only">Critères de fiabilité et leur poids</caption>
+            <thead className="border-b border-bordure sf-caption uppercase">
+              <tr><th scope="col" className="p-s2">Critère</th><th scope="col" className="p-s2">Poids</th></tr>
+            </thead>
+            <tbody>
+              {CRITERES.map(([c, p]) => (
+                <tr key={c} className="border-b border-bordure last:border-0">
+                  <th scope="row" className="p-s2 font-normal">{c}</th>
+                  <td className="p-s2 font-bold tabular-nums">{p}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li><strong>Deux modèles notent chaque critère de 0 à 10</strong>, chacun de son côté, avec les phrases du texte qui justifient la note.</li>
+          <li>La note d&apos;un critère est la moyenne des deux. Le <strong>score sur 100</strong> est la moyenne pondérée des critères, multipliée par 10.</li>
+          <li>
+            La <strong>marge d&apos;incertitude</strong> mesure le désaccord : pour chaque critère, la moitié de l&apos;écart entre
+            les deux notes, en moyenne pondérée. Un écart de 3 points ou plus sur un critère est signalé.
+          </li>
+          <li>
+            <strong>Verdict</strong> : « plutôt fiable » à partir de 70, « à vérifier » de 45 à 69, « douteux » en dessous de 45.
+            Si le score plus ou moins la marge franchit un seuil, l&apos;appli ne tranche pas : « à vérifier (les modèles divergent) ».
+          </li>
+        </ol>
+        <p>
+          Sans modèle disponible, un repli compte des indices de surface (mentions de sources, chiffres, points
+          d&apos;exclamation, mots absolus comme « tous » ou « jamais ») ; la cohérence n&apos;est alors pas évaluée, et
+          l&apos;appli le dit.
+        </p>
+        <p><strong>Limites</strong> :</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Les modèles ne vérifient pas les faits sur Internet : un texte bien écrit et sourcé peut être faux.</li>
+          <li>Deux modèles peuvent se tromper de la même façon ; la marge ne mesure que leur désaccord.</li>
+          <li>Les notes varient d&apos;un essai à l&apos;autre (quelques points) : le verdict compte plus que le chiffre exact.</li>
+          <li>Le score sert à exercer son esprit critique, pas à remplacer une vérification auprès de la source.</li>
+        </ul>
+      </Section>
+
       <Section titre="Limites">
         <ul className="list-disc space-y-1 pl-5">
           <li>Les fiches sont déclaratives : ce que chacun a vu, pas une mesure de laboratoire.</li>
@@ -148,9 +207,11 @@ export default function Methode() {
           </table>
         </div>
         <p className="sf-micro text-texte-doux">
-          Mesuré le 4 décembre 2026 : ordinateur portable récent, navigateur Chromium, serveur de production lancé en
-          local (compression activée), première visite sans cache. Temps de l&apos;IA mesurés avec le modèle principal
-          et le modèle relecteur, sur une machine de l&apos;équipe.
+          Mesuré le 4 décembre 2026 : ordinateur portable récent, navigateur Chromium. Poids de la première visite :
+          serveur de production lancé en local (compression activée), sans cache. Visites suivantes et mémoire : site en
+          ligne, affichage téléphone (375 × 812), service worker actif. Temps de l&apos;IA mesurés avec le modèle
+          principal et le modèle relecteur, sur une machine de l&apos;équipe. Sans réseau, la fiche est préparée en
+          0,015 ms contre 2 à 4 s avec l&apos;IA, et seuls 422 octets partent au retour du réseau.
         </p>
       </Section>
 
@@ -161,9 +222,9 @@ export default function Methode() {
   );
 }
 
-function Section({ titre, children }: { titre: string; children: React.ReactNode }) {
+function Section({ titre, id, children }: { titre: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-s3">
+    <section id={id} className="scroll-mt-s5 space-y-s3">
       <h2 className="sf-h3">{titre}</h2>
       <div className="space-y-s3 sf-texte">{children}</div>
     </section>
