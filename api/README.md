@@ -202,7 +202,7 @@ Tout est couvert par `test/chaos.test.js` (faux serveurs de modèles qu'on fait 
 | Analyse, fiabilité, rapport, assistant | 10 par 15 min et par IP pour chacun ; 1 analyse à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
 | MCP HTTP | jeton bearer ; préparation = remplissage par IA, confirmation = écriture de fiches | `surf_mcp_token` |
 | Lectures du rendu serveur de Next | exemptées des limites (GET seulement) | en-tête `X-Surf-Interne` = `surf_internal_token` |
-| Export CSV, `/api/ia/reset` | jeton `X-DocAgent-Admin` | `surf_admin_token` |
+| Export CSV, `/api/ia/reset` | jeton `X-Surf-Admin` | `surf_admin_token` |
 | Jetons | un jeton attendu vide ne valide jamais rien | — |
 | CORS | aucun en production | `SURF_CORS_ORIGINS` |
 | Adresses des modèles | jamais dans une réponse publique | — |

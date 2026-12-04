@@ -120,7 +120,7 @@ test("symptômes : créateur + consentement obligatoires, jamais publics, seulem
   assert.equal((await req(url, { method: "POST", body: { consentement: true, otite: true }, headers: { "X-Appareil": APPAREIL } })).status, 204);
   const pub = await (await req(`/api/fiches/sessions/${s.id}`)).text();
   assert.doesNotMatch(pub, /otite/);
-  const csv = await (await req("/api/fiches/export.csv", { headers: { "X-DocAgent-Admin": ADMIN } })).text();
+  const csv = await (await req("/api/fiches/export.csv", { headers: { "X-Surf-Admin": ADMIN } })).text();
   const ligne = csv.split("\n").find((l) => l.startsWith(s.id));
   assert.ok(ligne, "la fiche est dans l'export");
   assert.match(csv.split("\n")[0], /;orl;/);
@@ -128,7 +128,7 @@ test("symptômes : créateur + consentement obligatoires, jamais publics, seulem
 
 test("l'export CSV exclut les fiches non vérifiées par défaut, et neutralise les formules", async () => {
   const { session } = dbMod.createSession({ spot_id: "hendaye-plage", date: "2026-12-01", commentaire: "=HYPERLINK(\"x\")" }, { source: "curl", statut: "non_verifiee" });
-  const h = { "X-DocAgent-Admin": ADMIN };
+  const h = { "X-Surf-Admin": ADMIN };
   assert.ok(!(await (await req("/api/fiches/export.csv", { headers: h })).text()).includes(session.id));
   const tout = await (await req("/api/fiches/export.csv?inclure=non_verifiees", { headers: h })).text();
   assert.ok(tout.includes(session.id));
@@ -146,7 +146,7 @@ test("statistiques : agrégats seulement, sans donnée individuelle", async () =
 
 test("sans jeton, l'export CSV et /api/ia/reset sont refusés (mode public actif)", async () => {
   assert.equal((await req("/api/fiches/export.csv")).status, 403);
-  assert.equal((await req("/api/fiches/export.csv", { headers: { "X-DocAgent-Admin": "faux" } })).status, 403);
+  assert.equal((await req("/api/fiches/export.csv", { headers: { "X-Surf-Admin": "faux" } })).status, 403);
   assert.equal((await req("/api/ia/reset", { method: "POST", body: {} })).status, 403);
 });
 
@@ -283,20 +283,20 @@ test("POST /sessions/:id/verifier : jeton admin, passe la fiche à « verifiee �
   assert.equal(s.statut, "non_verifiee");
   const url = `/api/fiches/sessions/${s.id}/verifier`;
   assert.equal((await req(url, { method: "POST", navigateur: false })).status, 403);
-  assert.equal((await req(url, { method: "POST", headers: { "X-DocAgent-Admin": "faux" } })).status, 403);
-  const r = await req(url, { method: "POST", headers: { "X-DocAgent-Admin": ADMIN } });
+  assert.equal((await req(url, { method: "POST", headers: { "X-Surf-Admin": "faux" } })).status, 403);
+  const r = await req(url, { method: "POST", headers: { "X-Surf-Admin": ADMIN } });
   assert.equal(r.status, 200);
   const v = await r.json();
   assert.equal(v.id, s.id);
   assert.equal(v.statut, "verifiee");
   assert.ok(!("appareil_id" in v) && !("client_uuid" in v));
-  assert.equal((await req("/api/fiches/sessions/00000000-0000-0000-0000-000000000000/verifier", { method: "POST", headers: { "X-DocAgent-Admin": ADMIN } })).status, 404);
+  assert.equal((await req("/api/fiches/sessions/00000000-0000-0000-0000-000000000000/verifier", { method: "POST", headers: { "X-Surf-Admin": ADMIN } })).status, 404);
 });
 
 test("GET /admin/ping : 204 avec le jeton admin, 403 sinon", async () => {
   assert.equal((await req("/api/fiches/admin/ping")).status, 403);
-  assert.equal((await req("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": "faux" } })).status, 403);
-  const r = await req("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": ADMIN } });
+  assert.equal((await req("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": "faux" } })).status, 403);
+  const r = await req("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": ADMIN } });
   assert.equal(r.status, 204);
 });
 
@@ -307,7 +307,7 @@ test("symptômes : clés finales (orl, gastro, irritation, conjonctivite, autre)
   const b = await (await req("/api/fiches/sessions", { method: "POST", body: fiche() })).json();
   assert.equal((await req(`/api/fiches/sessions/${b.id}/symptomes`, { method: "POST", headers: h, body: { consentement: true, otite: true } })).status, 204);
   assert.equal((await req(`/api/fiches/sessions/${b.id}/symptomes`, { method: "POST", headers: h, body: { consentement: true, gastro_enterite: true } })).status, 400);
-  const csv = (await (await req("/api/fiches/export.csv", { headers: { "X-DocAgent-Admin": ADMIN } })).text()).split("\n");
+  const csv = (await (await req("/api/fiches/export.csv", { headers: { "X-Surf-Admin": ADMIN } })).text()).split("\n");
   const cols = csv[0].replace("﻿", "").split(";");
   const val = (id, col) => csv.find((l) => l.startsWith(id)).split(";")[cols.indexOf(col)];
   for (const c of ["orl", "gastro", "irritation", "conjonctivite", "symptome_autre"]) assert.ok(cols.includes(c), c);
@@ -343,6 +343,6 @@ test("stats : fiches de démo exclues des agrégats et comptées à part (demo),
   assert.equal(spot.sessions_comptees, 0);
   assert.equal(spot.pollution_signalee.dechets, 0);
   assert.equal((await (await req("/api/fiches/spots")).json()).find((s) => s.id === "mimizan-plage").sessions_du_mois, 0);
-  const csv = await (await req("/api/fiches/export.csv?inclure=non_verifiees", { headers: { "X-DocAgent-Admin": ADMIN } })).text();
+  const csv = await (await req("/api/fiches/export.csv?inclure=non_verifiees", { headers: { "X-Surf-Admin": ADMIN } })).text();
   assert.ok(!csv.includes(spot.dernieres_sessions[0].id), "jamais dans l'export");
 });

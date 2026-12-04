@@ -200,7 +200,7 @@ export function chargerSessionsDemo(db, fichier) {
   try {
     liste = JSON.parse(fs.readFileSync(fichier, "utf8"))?.sessions;
   } catch (e) {
-    console.error("[docagent] fiches de démo illisibles :", e.message);
+    console.error("[surf-api] fiches de démo illisibles :", e.message);
     return bilan;
   }
   for (const e of Array.isArray(liste) ? liste : []) {
@@ -212,7 +212,7 @@ export function chargerSessionsDemo(db, fichier) {
         : !db.spotExiste(v.data.spot_id) ? `spot inconnu (${v.data.spot_id})` : null;
     if (refus) {
       bilan.refusees++;
-      console.error(`[docagent] fiche de démo ${String(client_uuid ?? "?").slice(0, 64)} ignorée : ${refus}`);
+      console.error(`[surf-api] fiche de démo ${String(client_uuid ?? "?").slice(0, 64)} ignorée : ${refus}`);
       continue;
     }
     const { source: _s, ...fiche } = completerDuree(v.data);

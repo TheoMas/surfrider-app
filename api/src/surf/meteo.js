@@ -84,7 +84,7 @@ export async function rafraichirConditions(db, { fetchFn = globalThis.fetch, mai
     appel(urlGroupee(MARINE, spots, { current: VARS_MARINE.join(","), hourly: "sea_level_height_msl", forecast_days: "2" }), fetchFn),
     appel(urlGroupee(FORECAST, spots, { current: VARS_FORECAST.join(",") }), fetchFn),
   ]);
-  for (const r of [marine, meteo]) if (r.status === "rejected") console.error("[docagent] Open-Meteo :", r.reason?.message ?? r.reason);
+  for (const r of [marine, meteo]) if (r.status === "rejected") console.error("[surf-api] Open-Meteo :", r.reason?.message ?? r.reason);
   if (marine.status === "rejected" && meteo.status === "rejected") return 0;
 
   const lire = db.db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?");
@@ -116,7 +116,7 @@ export function demarrerConditions(db, { periodeMs = PERIODE_MS } = {}) {
   if (process.env.SURF_METEO === "0") return null;
   const tour = () => rafraichirConditions(db)
     .then((n) => n && process.env.SURF_QUIET !== "1" && console.log(`Open-Meteo : conditions de ${n} spots mises à jour`))
-    .catch((e) => console.error("[docagent] Open-Meteo :", e.message));
+    .catch((e) => console.error("[surf-api] Open-Meteo :", e.message));
   tour();
   const t = setInterval(tour, periodeMs);
   t.unref();

@@ -74,14 +74,14 @@ app.use("/api/ia", assistantRouter({ limite: discuter }));
 app.use("/api", (req, res) => res.status(404).json({ error: "Route inconnue." }));
 
 // Une erreur imprévue ne doit jamais faire tomber le serveur pendant la démo.
-process.on("unhandledRejection", (e) => console.error("[docagent] promesse rejetée non gérée :", e));
-process.on("uncaughtException", (e) => console.error("[docagent] exception non gérée :", e));
+process.on("unhandledRejection", (e) => console.error("[surf-api] promesse rejetée non gérée :", e));
+process.on("uncaughtException", (e) => console.error("[surf-api] exception non gérée :", e));
 
 // Erreurs express (JSON invalide, corps trop gros…) : réponse propre, jamais de pile d'appels.
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status || err.statusCode || 500;
-  if (status >= 500) console.error("[docagent]", err);
+  if (status >= 500) console.error("[surf-api]", err);
   if (estTerminal(req) && !horsTerminal(req.path))
     return res.status(status).type("text/plain; charset=utf-8").send(`\n  ${status === 413 ? "Envoi trop volumineux." : status < 500 ? "Requête invalide (corps illisible ?). Voir /aide." : "Erreur interne."}\n\n`);
   res.status(status).json({ error: status === 413 ? "Envoi trop volumineux." : status < 500 ? "Requête invalide." : "Erreur interne." });

@@ -63,7 +63,7 @@ export async function genererRapport(jetonAdmin: string, filtres: { depuis?: str
   try {
     r = await fetch(`${BASE}/api/ia/rapport`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-DocAgent-Admin": jetonAdmin },
+      headers: { "Content-Type": "application/json", "X-Surf-Admin": jetonAdmin },
       body: JSON.stringify({ ...filtres, format: "md" }),
     });
   } catch {
@@ -112,15 +112,15 @@ export const api = {
     appel<ReponseChat>("/api/ia/chat", { method: "POST", body: JSON.stringify(corps), signal }),
 
   /** Jeton admin valide ? 204 si oui, 403 sinon (route légère, sans export). */
-  pingAdmin: (jetonAdmin: string) => appel<void>("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": jetonAdmin } }),
+  pingAdmin: (jetonAdmin: string) => appel<void>("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": jetonAdmin } }),
 
   /** Passe une fiche non vérifiée (curl, MCP) en vérifiée. */
   verifierFiche: (id: string, jetonAdmin: string) =>
-    appel<Session | void>(`/api/fiches/sessions/${encodeURIComponent(id)}/verifier`, { method: "POST", headers: { "X-DocAgent-Admin": jetonAdmin } }),
+    appel<Session | void>(`/api/fiches/sessions/${encodeURIComponent(id)}/verifier`, { method: "POST", headers: { "X-Surf-Admin": jetonAdmin } }),
 
   /** Export CSV (jeton admin, saisi dans /admin) : renvoie le texte du fichier. */
   exportCsv: async (jetonAdmin: string, inclureNonVerifiees = false) => {
-    const r = await fetch(`${BASE}/api/fiches/export.csv${inclureNonVerifiees ? "?inclure=non_verifiees" : ""}`, { headers: { "X-DocAgent-Admin": jetonAdmin } });
+    const r = await fetch(`${BASE}/api/fiches/export.csv${inclureNonVerifiees ? "?inclure=non_verifiees" : ""}`, { headers: { "X-Surf-Admin": jetonAdmin } });
     if (!r.ok) throw new ErreurApi(r.status === 403 ? "Jeton admin refusé." : `Erreur ${r.status}`, r.status);
     return r.text();
   },

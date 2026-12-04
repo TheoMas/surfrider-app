@@ -207,7 +207,7 @@ export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse,
       });
       if (!res.destroyed) res.end(E.ecranVerdict(c, report));
     } catch (e) {
-      console.error("[docagent] /verifier :", e);
+      console.error("[surf-api] /verifier :", e);
       if (!res.destroyed) res.end(E.erreur(c, "La vérification a échoué. Réessayez dans un instant.", []));
     }
   });

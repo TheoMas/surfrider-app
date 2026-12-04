@@ -115,13 +115,13 @@ test("une machine en panne : les messages d'erreur publics ne la nomment pas", a
   fake.mode = "trickle";
   assert.equal(r.status, 200);
   assert.doesNotMatch(body, /terminator|127\.0\.0\.1/i);
-  await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } });
+  await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "jeton-de-test" } });
 });
 
 test("/api/ia/reset : 403 sans jeton, 200 avec le bon jeton", async () => {
   assert.equal((await post("/api/ia/reset", {})).status, 403);
-  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "mauvais-jeton" } })).status, 403);
-  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-DocAgent-Admin": "jeton-de-test" } })).status, 200);
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "mauvais-jeton" } })).status, 403);
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "jeton-de-test" } })).status, 200);
 });
 
 test("corps trop gros → 413 et JSON invalide → 400, en JSON propre", async () => {

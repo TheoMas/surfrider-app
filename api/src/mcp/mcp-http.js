@@ -303,7 +303,7 @@ export function mcpHandler({ db, kb, limites }) {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
     } catch (e) {
-      console.error("[docagent] MCP :", e);
+      console.error("[surf-api] MCP :", e);
       if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "Erreur interne." }, id: null });
     }
   };

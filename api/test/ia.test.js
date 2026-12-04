@@ -29,7 +29,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 let n = 0;
 const ip = () => `198.20.${Math.floor(++n / 250)}.${n % 250}`;
-const ADMIN = { "X-DocAgent-Admin": "jeton-admin-de-test" };
+const ADMIN = { "X-Surf-Admin": "jeton-admin-de-test" };
 // Le rapport est réservé à l'équipe : le tableau de bord /admin envoie le jeton (admin: false pour tester le refus).
 const post = (path, body, { from = ip(), admin = path === "/api/ia/rapport" } = {}) => fetch(base + path, {
   method: "POST",
@@ -126,9 +126,9 @@ test("rapport : l'appel exact du tableau de bord /admin (depuis = mois, format m
   assert.equal((await post("/api/ia/rapport", { format: "pdf" })).status, 400);
 });
 
-test("rapport : réservé à l'équipe (jeton X-DocAgent-Admin)", async () => {
+test("rapport : réservé à l'équipe (jeton X-Surf-Admin)", async () => {
   assert.equal((await post("/api/ia/rapport", {}, { admin: false })).status, 403);
-  const faux = await fetch(`${base}/api/ia/rapport`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip(), "X-DocAgent-Admin": "faux" }, body: "{}" });
+  const faux = await fetch(`${base}/api/ia/rapport`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip(), "X-Surf-Admin": "faux" }, body: "{}" });
   assert.equal(faux.status, 403);
 });
 
