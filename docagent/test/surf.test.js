@@ -153,3 +153,93 @@ test("date de référence invalide ou fiche précédente mal typée : jamais d'e
   assert.ok(r.fiche);
   assert.ok(Array.isArray(r.fiche.symptomes));
 });
+
+// ───────────────────────── Récits dans d'autres langues ─────────────────────────
+
+test("langue du récit : arabe dès l'alphabet arabe, sinon les petits mots reconnus", () => {
+  assert.equal(surf.detecterLangue("Surfed 2 hours this morning at the beach with some friends"), "en");
+  assert.equal(surf.detecterLangue("Esta mañana surfeé 2 horas en la playa con unos amigos"), "es");
+  assert.equal(surf.detecterLangue("ركبت الأمواج ساعتين هذا الصباح"), "ar");
+  assert.equal(surf.detecterLangue("Session de 2h ce matin avec les copains"), "fr");
+  assert.equal(surf.detecterLangue(""), "fr");
+});
+
+test("hors ligne, un récit en anglais ou en espagnol donne une fiche complète et des relances dans sa langue", () => {
+  const en = surf.ficheHorsLigne({ text: "Surfed 2 hours this morning at Les Cavaliers in Anglet, murky water and lots of plastic bags, about twenty surfers, I wore sunscreen.", aujourdhui: REF });
+  assert.equal(en.langue, "en");
+  assert.equal(en.fiche.spot, "Les Cavaliers");
+  assert.equal(en.fiche.ville, "Anglet");
+  assert.equal(en.fiche.date, REF);
+  assert.equal(en.fiche.duree_minutes, 120);
+  assert.equal(en.fiche.frequentation.pratiquants, 20);
+  assert.equal(en.fiche.pollution.dechets, true);
+  assert.equal(en.fiche.pollution.eau_trouble, true);
+  assert.deepEqual(en.fiche.produits, ["creme_solaire"]);
+  assert.match(en.manquants[0].question, /What time did you get in the water/);
+
+  const es = surf.ficheHorsLigne({ text: "Ayer surfeé 90 minutos en Les Cavaliers, agua turbia, unos diez surfistas, sin crema.", aujourdhui: REF });
+  assert.equal(es.langue, "es");
+  assert.equal(es.fiche.date, "2026-12-02");
+  assert.equal(es.fiche.duree_minutes, 90);
+  assert.equal(es.fiche.frequentation.pratiquants, 10);
+  assert.equal(es.fiche.pollution.eau_trouble, true);
+  assert.deepEqual(es.fiche.produits, ["aucun"]);
+  assert.ok(es.manquants.every((m) => /[¿?]/.test(m.question)), "relances en espagnol");
+});
+
+test("hors ligne, un récit en arabe : durée, nombre, pollution et produits repérés, relances en arabe", () => {
+  const ar = surf.ficheHorsLigne({ text: "ركبت الأمواج ساعتين هذا الصباح، الماء عكر وفيه أكياس بلاستيكية كثيرة، حوالي عشرين راكب أمواج، ووضعت واقي الشمس.", aujourdhui: REF });
+  assert.equal(ar.langue, "ar");
+  assert.equal(ar.fiche.date, REF);
+  assert.equal(ar.fiche.duree_minutes, 120);
+  assert.equal(ar.fiche.frequentation.pratiquants, 20);
+  assert.equal(ar.fiche.pollution.dechets, true);
+  assert.equal(ar.fiche.pollution.eau_trouble, true);
+  assert.deepEqual(ar.fiche.produits, ["creme_solaire"]);
+  assert.match(ar.manquants.find((m) => m.champ === "spot").question, /شاطئ/);
+});
+
+test("une langue sans traduction des relances reçoit l'anglais, le français reste le défaut", () => {
+  const f = { spot: null, ville: "x", date: "x", heure_debut: "x", duree_minutes: 1, produits: ["aucun"], pollution: { dechets: true }, frequentation: { baigneurs: 1 } };
+  assert.match(surf.missingFields(f, "de")[0].question, /Which spot/);
+  assert.match(surf.missingFields(f)[0].question, /Sur quel spot/);
+});
+
+test("avec modèle : spots connus et consigne multilingue dans le prompt, langue rendue à part de la fiche", async () => {
+  delete process.env.DOCAGENT_OFFLINE;
+  const fresh = await import(`../src/surf.js?multilingue`);
+  const r = await fresh.remplirFiche({
+    text: "Surfed 2 hours this morning at Les Cavaliers, murky water",
+    aujourdhui: REF,
+    spots: [{ nom: "Les Cavaliers", ville: "Anglet" }, { nom: "Côte des Basques", ville: "Biarritz" }],
+  });
+  const req = fake.requests.at(-1).body;
+  assert.match(req.messages[0].content, /hassaniya/);
+  assert.match(req.messages[1].content, /Spots connus[^]*- Les Cavaliers — Anglet[^]*- Côte des Basques — Biarritz/);
+  assert.ok(!("langue" in r.fiche), "la langue n'est pas un champ de la fiche");
+  const schema = req.format ?? req.response_format?.json_schema?.schema;
+  assert.deepEqual(schema.properties.spot.anyOf?.[0]?.enum ?? schema.properties.spot.enum, ["Les Cavaliers", "Côte des Basques"], "spot limité à la liste");
+  assert.equal(r.fiche.spot, "Les Cavaliers"); // le faux modèle prend la première valeur permise
+  assert.equal(r.langue, "en"); // le faux modèle rend un texte quelconque : on retombe sur la langue repérée
+  assert.match(r.manquants[0].question, /\?$/);
+});
+
+test("portugais : langue, durée en toutes lettres et relances en portugais", () => {
+  const pt = surf.ficheHorsLigne({ text: "Hoje de manhã surfei duas horas na praia La Gravière em Hossegor, água turva, uns vinte surfistas.", aujourdhui: REF });
+  assert.equal(pt.langue, "pt");
+  assert.equal(pt.fiche.duree_minutes, 120);
+  assert.equal(pt.fiche.pollution.eau_trouble, true);
+  assert.ok(pt.manquants.length > 0 && pt.manquants.every((m) => !/Quel|Combien|Avez|Sur quel|Dans quelle/.test(m.question)), "relances en portugais");
+  assert.match(pt.manquants.find((m) => m.champ === "heure_debut").question, /A que horas entrou na água/);
+});
+
+test("récit dans un autre alphabet : le spot choisi par le modèle est signalé « à vérifier », dans la langue du récit", async () => {
+  delete process.env.DOCAGENT_OFFLINE;
+  const fresh = await import(`../src/surf.js?alphabet`);
+  const r = await fresh.remplirFiche({ text: "ركبت الأمواج ساعتين هذا الصباح في ليه كافاليي", aujourdhui: REF, spots: [{ nom: "Les Cavaliers", ville: "Anglet" }] });
+  assert.equal(r.langue, "ar");
+  assert.match(r.anomalies.find((a) => a.champ === "spot").message, /الشاطئ/);
+  // Un récit en alphabet latin ne déclenche pas l'avertissement.
+  const latin = await fresh.remplirFiche({ text: "Surfed 2 hours at Les Cavaliers", aujourdhui: REF, spots: [{ nom: "Les Cavaliers", ville: "Anglet" }] });
+  assert.ok(!latin.anomalies.some((a) => a.champ === "spot"));
+});

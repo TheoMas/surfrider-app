@@ -191,7 +191,7 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, signal, limites }) {
     async ({ recit, spot_id, pseudo, aujourdhui: ref }) => {
       if (spot_id && !db.spotExiste(spot_id)) return erreur("Spot inconnu.", { spots: db.listSpots().map((x) => x.id) });
       let r;
-      const refus = await surGpu(limites.surf, async () => { r = await remplirFiche({ text: recit, aujourdhui: ref || aujourdhui(), signal }); });
+      const refus = await surGpu(limites.surf, async () => { r = await remplirFiche({ text: recit, aujourdhui: ref || aujourdhui(), spots: db.listSpots().map(({ nom, ville }) => ({ nom, ville })), signal }); });
       if (refus) return refus;
       const spot = spot_id ? { id: spot_id } : trouverSpot(db.listSpots(), r.fiche);
       const relances = r.manquants.filter((m) => !(spot.id && (m.champ === "spot" || m.champ === "ville")));

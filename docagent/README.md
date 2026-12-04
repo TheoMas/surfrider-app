@@ -49,6 +49,23 @@ MCP `preparer_session`), l'**assistant** (`/api/ia/chat`) et le **rapport Surfri
 heuristiques et des vérifications par calcul répondent quand même, en temps borné. Les heuristiques de la
 fiche sont dans `src/surf-heuristiques.js`, module pur que la PWA réutilise hors ligne.
 
+## Récits dans d'autres langues
+
+Un surfeur peut raconter sa session en français, anglais, espagnol, portugais, arabe standard ou dialectal
+(hassaniya, darija…), ou dans une autre langue que le modèle comprend. La fiche reste en français pour Surfrider.
+
+| Étape | Avec modèle (terminator) | Sans modèle ni réseau (téléphone) |
+|---|---|---|
+| Compréhension | consigne multilingue ; textes libres traduits en français | mots-clés fr, en, es, pt et quelques mots arabes (`surf-heuristiques.js`) |
+| Spot | **liste fermée** des spots connus dans le schéma JSON : le décodage contraint ne peut rendre qu'un nom officiel | noms en alphabet latin seulement ; sinon relance |
+| Langue | repérage (alphabet arabe, petits mots) puis code ISO du modèle | repérage seul (`detecterLangue`) |
+| Relances | dans la langue du récit (fr, en, es, pt, ar ; anglais pour les autres) | idem |
+
+Un récit écrit dans un autre alphabet ne permet pas de comparer les noms : le spot choisi par le modèle est alors
+signalé « à vérifier », dans la langue du récit. Mesuré le 4 décembre 2026 avec gpt-oss-20b : un même récit en
+anglais, espagnol, portugais et arabe donne spot, ville, durée, nombre de pratiquants et pollution corrects ; un
+récit en dialecte écrit par nous (pas par un locuteur du hassaniya) retrouve le spot et la durée, pas le nombre.
+
 ## Commandes
 
 ```bash

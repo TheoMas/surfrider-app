@@ -173,7 +173,9 @@ app.post("/api/ia/surf/session", remplir, async (req, res) => {
   if (corps.text.length > 5000) return res.status(413).json({ error: "Récit trop long (max 5000 caractères)." });
   const v = SurfSessionInput.safeParse(corps);
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
-  res.json(publicFiche(await remplirFiche({ ...v.data, signal: annulable(res) })));
+  // Les spots connus vont au modèle : un récit en arabe ou en anglais retrouve le nom officiel du spot.
+  const spots = db.listSpots().map(({ nom, ville }) => ({ nom, ville }));
+  res.json(publicFiche(await remplirFiche({ ...v.data, spots, signal: annulable(res) })));
 });
 
 /** Annule les appels aux modèles si le client part avant la fin. */
