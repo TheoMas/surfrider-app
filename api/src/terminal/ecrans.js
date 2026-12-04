@@ -177,7 +177,8 @@ function commandes(ctx) {
 
 /** Commande curl -d complète (lignes à copier ; la continuation \ marche sous Linux et macOS). */
 const commandeSession = ({ site }, spot) => [`curl ${site}/sessions \\`, `  -d "spot=${spot}&duree=90&eau=trouble&dechets=oui"`];
-const commandeVerifier = ({ site }) => ["curl -F fichier=@rapport.pdf \\", '  -H "Authorization: Bearer <jeton>" \\', `  ${site}/verifier`];
+// Même forme que la page /admin/documents du site : en-tête Authorization: Bearer, champ « fichier », /verifier.
+const commandeVerifier = ({ site }) => ['curl -H "Authorization: Bearer <jeton>" \\', "  -F fichier=@rapport.pdf \\", `  ${site}/verifier`];
 
 function enregistrer(ctx, spot = ctx.ex?.spot ?? "anglet-les-cavaliers", { detail = false } = {}) {
   const { c } = ctx;

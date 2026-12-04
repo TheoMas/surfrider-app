@@ -483,7 +483,7 @@ test("curl -F : type vérifié par extension ET signature, taille, champ, et GET
   assert.equal(vide.status, 400);
   const usage = await curl("/verifier?plain");
   verifierEcran(usage);
-  assert.match(usage.body, /curl -F fichier=@rapport\.pdf/);
+  assert.ok(usage.body.includes('curl -H "Authorization: Bearer <jeton>" \\') && usage.body.includes("-F fichier=@rapport.pdf \\"));
 });
 
 test("curl -F : limite d'analyses par IP (DOCAGENT_RATE_ANALYZE), refus en texte", async () => {
@@ -544,8 +544,8 @@ test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F,
     verifierEcran(r);
     for (const attendu of [`curl ${SITE}/spots`, `curl ${SITE}/spots/anglet-les-cavaliers`, `curl ${SITE}/sessions`,
       `curl ${SITE}/sessions/${id}`, `curl ${SITE}/stats`, `curl ${SITE}/vague`, `curl ${SITE}/sessions \\`,
-      '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "curl -F fichier=@rapport.pdf \\",
-      '-H "Authorization: Bearer <jeton>" \\', "réservé à l'équipe", "jeton personnel", `${SITE}/verifier`,
+      '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "-F fichier=@rapport.pdf \\",
+      'curl -H "Authorization: Bearer <jeton>" \\', "réservé à l'équipe", "jeton personnel", `${SITE}/verifier`,
       "curl.exe", "?plain"])
       assert.ok(r.body.includes(attendu), `${p} devrait contenir « ${attendu} »`);
   }
