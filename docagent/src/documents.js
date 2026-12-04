@@ -46,7 +46,7 @@ export async function extraireTexte(nom, buf) {
   } catch (e) {
     if (e instanceof DocumentRefuse) throw e;
     throw new DocumentRefuse(422, format === "texte"
-      ? "Le texte n'est pas en UTF-8 : enregistre-le en UTF-8 et réessaie."
+      ? "Le texte n'est pas en UTF-8 : enregistrez-le en UTF-8 et réessayez."
       : `Impossible de lire ce ${format === "pdf" ? "PDF" : "document Word"} (protégé ou abîmé ?).`);
   }
 }

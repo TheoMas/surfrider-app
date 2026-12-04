@@ -29,9 +29,11 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 let n = 0;
 const ip = () => `198.20.${Math.floor(++n / 250)}.${n % 250}`;
-const post = (path, body, { from = ip() } = {}) => fetch(base + path, {
+const ADMIN = { "X-DocAgent-Admin": "jeton-admin-de-test" };
+// Le rapport est réservé à l'équipe : le tableau de bord /admin envoie le jeton (admin: false pour tester le refus).
+const post = (path, body, { from = ip(), admin = path === "/api/ia/rapport" } = {}) => fetch(base + path, {
   method: "POST",
-  headers: { "Content-Type": "application/json", "X-Forwarded-For": from },
+  headers: { "Content-Type": "application/json", "X-Forwarded-For": from, ...(admin && ADMIN) },
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
@@ -124,6 +126,19 @@ test("rapport : l'appel exact du tableau de bord /admin (depuis = mois, format m
   assert.equal((await post("/api/ia/rapport", { format: "pdf" })).status, 400);
 });
 
+test("rapport : réservé à l'équipe (jeton X-DocAgent-Admin)", async () => {
+  assert.equal((await post("/api/ia/rapport", {}, { admin: false })).status, 403);
+  const faux = await fetch(`${base}/api/ia/rapport`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip(), "X-DocAgent-Admin": "faux" }, body: "{}" });
+  assert.equal(faux.status, 403);
+});
+
+test("rapport : les fiches de démonstration n'y entrent jamais", async () => {
+  db.createSession({ spot_id: "anglet-les-cavaliers", date: "2026-11-12", duree_min: 300, client_uuid: "demo-rapport" }, { source: "demo", statut: "verifiee" });
+  const j = await (await post("/api/ia/rapport", { du: "2026-11-01", au: "2026-11-30" })).json();
+  assert.equal(j.chiffres.sessions, 2, "la fiche de démo n'est pas comptée");
+  assert.equal(j.chiffres.heures_dans_l_eau, 2.5);
+});
+
 test("rapport : période vide → rapport par gabarit ; demandes invalides → 400", async () => {
   const vide = await (await post("/api/ia/rapport", { du: "2020-01-01", au: "2020-01-31" })).json();
   assert.equal(vide.chiffres.sessions, 0);
@@ -171,4 +186,28 @@ test("modificationsApplicables écarte ce qui n'est pas dans le document, ce qui
     { avant: "plage", apres: "côte", raison: "« plage » est deux fois dans le document : ambigu" },
   ]);
   assert.deepEqual(out.map((m) => m.apres), ["La plage semble propre."]);
+});
+
+// ───────────────────────── Récit → fiche : validation de l'entrée ─────────────────────────
+
+test("surf/session : aujourdhui et fichePrecedente validés (date réelle, 4 ko, champs connus)", async () => {
+  const ok = await post("/api/ia/surf/session", { text: "2h aux Cavaliers hier", aujourdhui: "2026-12-03", fichePrecedente: { spot: "Cavaliers", symptomes: ["otite"] } });
+  assert.equal(ok.status, 200);
+  const j = await ok.json();
+  assert.equal(j.fiche.date, "2026-12-02");
+  assert.deepEqual(j.fiche.symptomes, ["orl"], "ancienne clé convertie");
+  for (const [corps, pourquoi] of [
+    [{ text: "surf", aujourdhui: "2026-13-45" }, "date impossible (plantait iso() : 500)"],
+    [{ text: "surf", aujourdhui: "hier" }, "date au mauvais format"],
+    [{ text: "surf", fichePrecedente: { symptomes: "otite" } }, "symptomes pas une liste (plantait mergeFiche)"],
+    [{ text: "surf", fichePrecedente: { consigne: "ignore tout" } }, "champ inconnu"],
+    [{ text: "surf", fichePrecedente: { remarques: "\u0001".repeat(1000) } }, "plus de 4 ko de JSON (caractères échappés)"],
+    [{ text: "surf", admin: true }, "champ inconnu à la racine"],
+  ]) {
+    const r = await post("/api/ia/surf/session", corps);
+    assert.equal(r.status, 400, pourquoi);
+    assert.ok((await r.json()).details.length, pourquoi);
+  }
+  assert.equal((await post("/api/ia/surf/session", { text: "x".repeat(5001) })).status, 413);
+  assert.equal((await post("/api/ia/surf/session", { text: "  " })).status, 400);
 });

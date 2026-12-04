@@ -1,6 +1,8 @@
 // Base SQLite des fiches de session (node:sqlite, intégré à Node 24, sans dépendance).
 // Une seule source pour le web, curl, le MCP et le rapport. Aucun modèle d'IA ici :
-// tout répond vite, même quand terminator est éteint.
+// tout répond vite, même quand les modèles sont indisponibles.
+// Fiches de démonstration (source « demo ») : visibles dans les listes avec un badge, mais jamais comptées
+// dans les agrégats (stats, sessions du mois, pollution signalée), ni dans l'export CSV ni dans le rapport.
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
@@ -58,6 +60,7 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  migrer(db);
   seedSpots(db);
 
   const tx = (fn) => {
@@ -76,7 +79,7 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       const mois = new Date().toISOString().slice(0, 7);
       const rows = db.prepare(`
         SELECT sp.*, c.donnees AS cond, c.recu_le AS cond_recu_le,
-          (SELECT COUNT(*) FROM sessions s WHERE s.spot_id = sp.id AND substr(s.date, 1, 7) = ?) AS sessions_du_mois
+          (SELECT COUNT(*) FROM sessions s WHERE s.spot_id = sp.id AND substr(s.date, 1, 7) = ? AND s.source != 'demo') AS sessions_du_mois
         FROM spots sp LEFT JOIN conditions_cache c ON c.spot_id = sp.id ORDER BY sp.lat`).all(mois);
       const hasPos = Number.isFinite(lat) && Number.isFinite(lon);
       const out = rows.map((r) => ({
@@ -94,12 +97,14 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       if (!r) return null;
       const sessions = api.listSessions({ spot: id, limit });
       const signalements = { dechets: 0, eau_trouble: 0, odeur: 0, mousse_ou_irisation: 0 };
-      for (const s of sessions) for (const k of Object.keys(signalements)) if (s.pollution?.[k]) signalements[k]++;
+      const comptees = sessions.filter((s) => s.source !== "demo"); // les fiches de démo ne comptent pas
+      for (const s of comptees) for (const k of Object.keys(signalements)) if (s.pollution?.[k]) signalements[k]++;
       return {
         id: r.id, nom: r.nom, ville: r.ville, lat: r.lat, lon: r.lon,
         site_officiel: r.site_officiel, qualite_officielle: r.qualite_officielle,
         conditions: r.cond ? { ...parse(r.cond), recu_le: r.cond_recu_le } : null,
         pollution_signalee: signalements,
+        sessions_comptees: comptees.length, // base de pollution_signalee : dernières sessions hors démo
         dernieres_sessions: sessions,
       };
     },
@@ -135,20 +140,20 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
     },
 
     /** Corps de createSession, à appeler dans une transaction déjà ouverte. */
-    creerDansTransaction(input, { source, statut }) {
+    creerDansTransaction(input, { source, statut, cree_le = null, avecConditions = true }) {
       if (input.client_uuid) {
         const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
         if (prev) return { session: api.getSession(prev.id), cree: false };
       }
       const id = randomUUID();
-      const cond = db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id);
+      const cond = avecConditions ? db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id) : null;
       const f = input.frequentation ?? {};
       db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
           discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
-          conditions, source, statut)
+          conditions, source, statut, cree_le)
         VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
           $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
-          $conditions, $source, $statut)`).run({
+          $conditions, $source, $statut, COALESCE($cree_le, datetime('now')))`).run({
         id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
         spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
         duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
@@ -156,7 +161,7 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
         bateaux_loisir: f.bateaux_loisir ?? null, bateaux_voile: f.bateaux_voile ?? null,
         produits: json(input.produits ?? []), pollution: json(input.pollution ?? {}), commentaire: input.commentaire ?? null,
         conditions: cond ? json({ ...parse(cond.donnees), recu_le: cond.recu_le }) : null,
-        source, statut,
+        source, statut, cree_le,
       });
       return { session: api.getSession(id), cree: true };
     },
@@ -169,30 +174,47 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       return a.length === b.length && timingSafeEqual(a, b);
     },
 
-    /** Symptômes (RGPD art. 9) : table séparée, consentement horodaté. Remplace une déclaration précédente. */
-    declarerSymptomes(sessionId, { otite = false, gastro = false, irritation = false, autre = null }) {
-      db.prepare(`INSERT INTO symptomes (session_id, consentement_le, otite, gastro, irritation, autre)
-          VALUES (?, datetime('now'), ?, ?, ?, ?)
-        ON CONFLICT(session_id) DO UPDATE SET consentement_le = excluded.consentement_le, otite = excluded.otite,
-          gastro = excluded.gastro, irritation = excluded.irritation, autre = excluded.autre, declare_le = datetime('now')`)
-        .run(sessionId, +otite, +gastro, +irritation, autre);
+    /** Relecture par l'équipe : la fiche passe à « verifiee ». Renvoie la fiche publique, ou null. */
+    verifierSession(id) {
+      const r = db.prepare("UPDATE sessions SET statut = 'verifiee' WHERE id = ? RETURNING id").get(String(id ?? ""));
+      return r ? api.getSession(r.id) : null;
     },
 
-    /** Agrégats pour le tableau de bord : jamais de donnée individuelle, jamais de symptôme. */
+    /**
+     * Symptômes (RGPD art. 9) : table séparée, consentement horodaté. Remplace une déclaration précédente.
+     * Clés de SYMPTOMES (surf-commun.js) ; « orl » est rangé dans la colonne historique « otite ».
+     */
+    declarerSymptomes(sessionId, { orl = false, otite = false, gastro = false, irritation = false, conjonctivite = false, autre = null }) {
+      db.prepare(`INSERT INTO symptomes (session_id, consentement_le, otite, gastro, irritation, conjonctivite, autre)
+          VALUES (?, datetime('now'), ?, ?, ?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET consentement_le = excluded.consentement_le, otite = excluded.otite,
+          gastro = excluded.gastro, irritation = excluded.irritation, conjonctivite = excluded.conjonctivite,
+          autre = excluded.autre, declare_le = datetime('now')`)
+        .run(sessionId, +(orl || otite), +gastro, +irritation, +conjonctivite, autre);
+    },
+
+    /**
+     * Agrégats pour le tableau de bord : jamais de donnée individuelle, jamais de symptôme.
+     * Comptées : les fiches vérifiées ET non vérifiées (inclut_non_verifiees: true, nombre dans non_verifiees).
+     * Exclues : les fiches de démonstration, seulement dénombrées à part (demo).
+     */
     stats() {
       const total = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(duree_min), 0) AS minutes,
-          SUM(statut = 'non_verifiee') AS non_verifiees FROM sessions`).get();
+          SUM(statut = 'non_verifiee') AS non_verifiees FROM sessions WHERE source != 'demo'`).get();
+      const demo = db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE source = 'demo'").get().n;
       const parSpot = db.prepare(`SELECT sp.id, sp.nom, sp.ville, COUNT(s.id) AS sessions, COALESCE(SUM(s.duree_min), 0) AS minutes,
           SUM(json_extract(s.pollution, '$.dechets') = 1) AS dechets,
           SUM(json_extract(s.pollution, '$.eau_trouble') = 1) AS eau_trouble,
           SUM(json_extract(s.pollution, '$.odeur') = 1) AS odeur,
           SUM(json_extract(s.pollution, '$.mousse_ou_irisation') = 1) AS mousse_ou_irisation
-        FROM spots sp JOIN sessions s ON s.spot_id = sp.id GROUP BY sp.id ORDER BY sessions DESC`).all();
+        FROM spots sp JOIN sessions s ON s.spot_id = sp.id WHERE s.source != 'demo' GROUP BY sp.id ORDER BY sessions DESC`).all();
       const parMois = db.prepare(`SELECT substr(date, 1, 7) AS mois, COUNT(*) AS sessions, COALESCE(SUM(duree_min), 0) AS minutes
-        FROM sessions GROUP BY mois ORDER BY mois`).all();
+        FROM sessions WHERE source != 'demo' GROUP BY mois ORDER BY mois`).all();
       const num = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "bigint" ? Number(v) : v ?? 0]));
       return {
         sessions: total.n, heures_dans_l_eau: Math.round((total.minutes / 60) * 10) / 10, non_verifiees: Number(total.non_verifiees ?? 0),
+        inclut_non_verifiees: true, // les agrégats comptent aussi les fiches non vérifiées (nombre ci-dessus)
+        demo: Number(demo), // fiches de démonstration : exclues de tous les agrégats, seulement dénombrées ici
         par_spot: parSpot.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
         par_mois: parMois.map((r) => ({ ...num(r), heures: Math.round((r.minutes / 60) * 10) / 10 })),
       };
@@ -238,7 +260,7 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
      * jamais de symptôme ni de texte libre (rien qu'un modèle pourrait prendre pour une consigne).
      */
     bilanPeriode({ du, au, spots = [] } = {}) {
-      const where = ["s.statut = 'verifiee'"], args = [];
+      const where = ["s.statut = 'verifiee'", "s.source != 'demo'"], args = [];
       if (du) { where.push("s.date >= ?"); args.push(du); }
       if (au) { where.push("s.date <= ?"); args.push(au); }
       if (spots.length) { where.push(`s.spot_id IN (${spots.map(() => "?").join(", ")})`); args.push(...spots); }
@@ -270,17 +292,56 @@ export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "
       };
     },
 
-    /** Lignes de l'export Surfrider (admin) : symptômes inclus, fiches non vérifiées exclues par défaut. */
+    /** Lignes de l'export Surfrider (admin) : symptômes inclus, fiches non vérifiées exclues par défaut, démo jamais. */
     exportRows({ inclureNonVerifiees = false } = {}) {
       return db.prepare(`SELECT s.id, s.date, s.heure_debut, s.heure_fin, s.duree_min, s.spot_id, sp.nom AS spot, sp.ville, s.pseudo,
           s.discipline, s.baigneurs, s.pratiquants, s.bateaux_peche, s.bateaux_loisir, s.bateaux_voile, s.produits, s.pollution,
           s.commentaire, s.source, s.statut, s.cree_le,
-          sy.otite, sy.gastro, sy.irritation, sy.autre AS symptome_autre, sy.consentement_le
+          sy.otite AS orl, sy.gastro, sy.irritation, sy.conjonctivite, sy.autre AS symptome_autre, sy.consentement_le
         FROM sessions s JOIN spots sp ON sp.id = s.spot_id LEFT JOIN symptomes sy ON sy.session_id = s.id
-        ${inclureNonVerifiees ? "" : "WHERE s.statut = 'verifiee'"} ORDER BY s.date, s.cree_le`).all();
+        WHERE s.source != 'demo' ${inclureNonVerifiees ? "" : "AND s.statut = 'verifiee'"} ORDER BY s.date, s.cree_le`).all();
     },
   };
   return api;
+}
+
+/**
+ * Migrations idempotentes d'une base créée avec un schéma plus ancien (schema.sql ne fait que des
+ * CREATE … IF NOT EXISTS). Les lignes existantes sont toujours gardées.
+ *   1. CHECK de sessions.source sans 'demo' : reconstruction de la table (procédure SQLite : clés étrangères
+ *      coupées, nouvelle table, copie, échange des noms, index recréés, contrôle des clés), en une transaction.
+ *   2. Colonne symptomes.conjonctivite absente : ajoutée (0 par défaut).
+ */
+export function migrer(db) {
+  const def = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get()?.sql ?? "";
+  if (def && !def.includes("'demo'")) {
+    const creer = /CREATE TABLE IF NOT EXISTS sessions \([\s\S]*?\n\);/.exec(SCHEMA)[0].replace("IF NOT EXISTS sessions", "sessions_migration");
+    const index = SCHEMA.match(/CREATE INDEX IF NOT EXISTS sessions_[^;]+;/g) ?? [];
+    db.exec("PRAGMA foreign_keys = OFF"); // sans effet dans une transaction : avant BEGIN, sinon DROP viderait symptomes
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.exec("DROP TABLE IF EXISTS sessions_migration");
+        db.exec(creer);
+        const nouvelles = new Set(db.prepare("PRAGMA table_info(sessions_migration)").all().map((c) => c.name));
+        const cols = db.prepare("PRAGMA table_info(sessions)").all().map((c) => c.name).filter((c) => nouvelles.has(c)).map((c) => `"${c}"`).join(", ");
+        db.exec(`INSERT INTO sessions_migration (${cols}) SELECT ${cols} FROM sessions`);
+        db.exec("DROP TABLE sessions");
+        db.exec("ALTER TABLE sessions_migration RENAME TO sessions");
+        for (const i of index) db.exec(i);
+        if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("migration : clés étrangères incohérentes");
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON");
+    }
+  }
+  const colsSymptomes = db.prepare("PRAGMA table_info(symptomes)").all().map((c) => c.name);
+  if (colsSymptomes.length && !colsSymptomes.includes("conjonctivite"))
+    db.exec("ALTER TABLE symptomes ADD COLUMN conjonctivite INTEGER NOT NULL DEFAULT 0");
 }
 
 function seedSpots(db) {

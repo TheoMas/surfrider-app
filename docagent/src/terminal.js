@@ -9,15 +9,15 @@
 import express from "express";
 import { z } from "zod";
 import { ACTIVITES } from "./surf-heuristiques.js";
-import { SessionInput, erreurs } from "./fiches.js";
-import { isPublic } from "./guard.js";
+import { SessionInput, erreurs, PSEUDO } from "./fiches.js";
+import { isPublic, estTerminal } from "./guard.js";
 import * as E from "./ecrans.js";
 import { lireDocument, DocumentRefuse } from "./documents.js";
 
 export { LARGEUR, sansAnsi } from "./ecrans.js";
 
-/** Le client est-il un terminal ? (User-Agent curl ou wget) */
-export const estTerminal = (req) => /^(curl|wget)\//i.test(req.get("user-agent") || "");
+/** Le client est-il un terminal ? (User-Agent curl ou wget) — défini dans guard.js, partagé avec fiches.js. */
+export { estTerminal };
 
 /** Chemins qui ne sont jamais des écrans texte : l'API reste en JSON pour tout le monde. */
 export const horsTerminal = (p) => /^\/(api|mcp)(\/|$)/.test(p);
@@ -60,8 +60,7 @@ export const CurlSessionInput = z.object({
   dechets: ouiNon.optional(),
   odeur: ouiNon.optional(),
   mousse: ouiNon.optional(),
-  pseudo: z.string().trim().max(40, "40 caractères au plus")
-    .refine((s) => !/[\x00-\x1f\x7f-\x9f]/.test(s), "caractères de contrôle interdits").optional(),
+  pseudo: PSEUDO.optional(), // même règle que le web et le MCP
 }).strict();
 
 const SANTE = /sympt|otite|gastro|irrit|malad|sant[eé]|diarrh|vomi|fi[eè]vre|douleur|consent/i;
@@ -73,11 +72,11 @@ export function lireCorps(body) {
   if (typeof body === "string") entrees = [...new URLSearchParams(body.trim())];
   else if (body && typeof body === "object" && !Array.isArray(body)) entrees = Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : String(v)]);
   else entrees = [];
-  if (!entrees.length) return { erreur: "Rien reçu : ajoute les champs avec -d." };
+  if (!entrees.length) return { erreur: "Rien reçu : ajoutez les champs avec -d." };
   const champs = {}, details = [];
   const connus = new Set(E.CHAMPS.map(([k]) => k));
   for (const [k, v] of entrees) {
-    if (SANTE.test(k)) return { erreur: "Pas de symptômes par curl.", details: ["Ils demandent un consentement explicite (RGPD) : passe par l'appli web."] };
+    if (SANTE.test(k)) return { erreur: "Pas de symptômes par curl.", details: ["Ils demandent un consentement explicite (RGPD) : déclarez-les sur le site web."] };
     if (!connus.has(k)) details.push(`champ inconnu : « ${k.slice(0, 40)} »`);
     else if (k in champs) details.push(`champ répété : « ${k} »`);
     else champs[k] = v;
@@ -140,7 +139,7 @@ export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse,
     const s = db.trouverSession(req.params.id);
     if (s) return envoyer(res, E.ecranSession(ctx(req), s, { urlWeb: `${site(req)}/sessions/${s.id}` }));
     envoyer(res, E.erreur(ctx(req), "Fiche introuvable.", [
-      "Il faut l'identifiant complet ou ses 8 premiers caractères (sans ambiguïté).",
+      "Donnez l'identifiant complet ou ses 8 premiers caractères (sans ambiguïté).",
       "Les identifiants sont dans /sessions.",
     ]), 404);
   };
@@ -167,8 +166,8 @@ export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse,
     const { session } = db.createSession(fiche, { source: "curl", statut: "non_verifiee" });
     envoyer(res, [
       "",
-      `  ${c.c("vert", "✓ Session enregistrée, merci !")} ${c.c("dim", "Elle reste « non vérifiée » jusqu'à relecture.")}`,
-      E.ecranSession(c, session, { titre: "Ta fiche", urlWeb: `${c.site}/sessions/${session.id}` }),
+      `  ${c.c("vert", "✓ Session enregistrée, merci !")} ${c.c("dim", "Non vérifiée jusqu'à relecture par l'équipe.")}`,
+      E.ecranSession(c, session, { titre: "Votre fiche", urlWeb: `${c.site}/sessions/${session.id}` }),
     ].join("\n"), 201);
   });
 
@@ -209,7 +208,7 @@ export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse,
       if (!res.destroyed) res.end(E.ecranVerdict(c, report));
     } catch (e) {
       console.error("[docagent] /verifier :", e);
-      if (!res.destroyed) res.end(E.erreur(c, "La vérification a échoué. Réessaie dans un instant.", []));
+      if (!res.destroyed) res.end(E.erreur(c, "La vérification a échoué. Réessayez dans un instant.", []));
     }
   });
 

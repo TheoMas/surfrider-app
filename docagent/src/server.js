@@ -6,7 +6,7 @@
 //     POST /api/ia/surf/session       récit libre → brouillon de fiche + relances (n'enregistre rien)
 //     POST /api/ia/verifier           multipart « fichier » (.txt .md .pdf .docx, 10 Mo) → même flux que analyze
 //     POST /api/ia/fiabilite          { text } → Info ou intox : score, critères, incertitude
-//     POST /api/ia/rapport            { du?|depuis?, au?, spots?, format? } → rapport Surfrider depuis les fiches (JSON, ou Markdown si format "md")
+//     POST /api/ia/rapport            { du?|depuis?, au?, spots?, format? } → rapport Surfrider depuis les fiches (JSON, ou Markdown si format "md") : jeton admin
 //     POST /api/ia/chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
 //     GET  /api/ia/reports/:id/export?format=md|json
 //     GET  /api/ia/status · GET /api/ia/knowledge?q= · POST /api/ia/reset (jeton admin)
@@ -21,10 +21,10 @@ import { lireDocument, DocumentRefuse } from "./documents.js";
 import { toJSON, toMarkdown } from "./export.js";
 import { aiStatus, installedModels, resetAI, warmUp, startHealthMonitor, probeAll } from "./llm.js";
 import { KnowledgeBase } from "./rag.js";
-import { remplirFiche } from "./surf.js";
+import { remplirFiche, SurfSessionInput } from "./surf.js";
 import { guard, limitsFromEnv, requireAdmin, publicStatus, publicReport, publicEvent, publicFiche, publicModels, isPublic, trustProxy, corsOrigin } from "./guard.js";
 import { openDb } from "./db.js";
-import { fichesRouter } from "./fiches.js";
+import { fichesRouter, chargerSessionsDemo } from "./fiches.js";
 import { terminalRouter, estTerminal, horsTerminal } from "./terminal.js";
 import { demarrerConditions } from "./meteo.js";
 import { mcpHandler } from "./mcp-http.js";
@@ -45,6 +45,11 @@ const keepReport = (r) => {
 const MAX_CHARS = 60_000;
 const limits = limitsFromEnv();
 export const db = openDb();
+// Fiches de démonstration (lot seed) : DOCAGENT_DEMO=0 les coupe, DOCAGENT_DEMO_FILE change le fichier.
+if (process.env.DOCAGENT_DEMO !== "0") {
+  const demo = chargerSessionsDemo(db, process.env.DOCAGENT_DEMO_FILE || path.join(root, "seed", "sessions-demo.json"));
+  if (demo.inserees && process.env.DOCAGENT_QUIET !== "1") console.log(`Fiches de démo : ${demo.inserees} ajoutée(s)`);
+}
 
 export const app = express();
 // Derrière NPM : l'IP du visiteur vient de X-Forwarded-For. « 1 » (un seul proxy) doit arriver en nombre.
@@ -160,14 +165,15 @@ async function repondreAnalyse(req, res, text, { agents, document }) {
 // Sujet Surfrider : récit libre d'une session → fiche structurée + questions de relance.
 //   POST /api/ia/surf/session { text, aujourdhui?, fichePrecedente? } — n'enregistre rien : le front affiche,
 //   l'utilisateur valide, puis POST /api/fiches/sessions.
+//   Corps validé par SurfSessionInput (zod strict) : aujourdhui = vraie date, fichePrecedente partielle et
+//   bornée (4 ko de JSON), placée dans <fiche_precedente>, sans ses symptômes, dans le prompt.
 app.post("/api/ia/surf/session", remplir, async (req, res) => {
-  const text = typeof req.body === "string" ? req.body : req.body?.text;
-  if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
-  if (text.length > 5000) return res.status(413).json({ error: "Récit trop long (max 5000 caractères)." });
-  const ctrl = new AbortController();
-  res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
-  const fichePrecedente = req.body?.fichePrecedente && typeof req.body.fichePrecedente === "object" ? req.body.fichePrecedente : undefined;
-  res.json(publicFiche(await remplirFiche({ text, aujourdhui: req.body?.aujourdhui, fichePrecedente, signal: ctrl.signal })));
+  const corps = typeof req.body === "string" ? { text: req.body } : req.body && typeof req.body === "object" ? req.body : {};
+  if (typeof corps.text !== "string" || !corps.text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
+  if (corps.text.length > 5000) return res.status(413).json({ error: "Récit trop long (max 5000 caractères)." });
+  const v = SurfSessionInput.safeParse(corps);
+  if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
+  res.json(publicFiche(await remplirFiche({ ...v.data, signal: annulable(res) })));
 });
 
 /** Annule les appels aux modèles si le client part avant la fin. */
@@ -203,7 +209,7 @@ const RapportInput = z.object({
   .transform(({ depuis, du, ...r }) => ({ ...r, du: du ?? depuis }))
   .refine((r) => !(r.du && r.au) || r.du <= r.au, { message: "« du » doit précéder « au »", path: ["au"] });
 
-app.post("/api/ia/rapport", rapporter, async (req, res) => {
+app.post("/api/ia/rapport", requireAdmin, rapporter, async (req, res) => {
   const v = RapportInput.safeParse(req.body && typeof req.body === "object" ? req.body : {});
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
   const inconnus = (v.data.spots ?? []).filter((id) => !db.spotExiste(id));

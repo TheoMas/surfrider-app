@@ -1,5 +1,6 @@
 -- Base des fiches de session Surfrider : une seule source pour le web, curl, le MCP et le rapport.
--- Appliqué à chaque démarrage (CREATE … IF NOT EXISTS) : pas d'outil de migration pour la nuit.
+-- Appliqué à chaque démarrage (CREATE … IF NOT EXISTS). Les changements d'une base existante (CHECK de
+-- sessions.source, colonne conjonctivite) sont faits par migrer() dans db.js, de façon idempotente.
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
@@ -40,7 +41,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   pollution       TEXT,                  -- JSON : {"dechets":true, "eau_trouble":true, …}
   commentaire     TEXT,
   conditions      TEXT,                  -- JSON : instantané Open-Meteo au moment de l'enregistrement
-  source          TEXT NOT NULL CHECK (source IN ('web','pwa','curl','mcp')),
+  source          TEXT NOT NULL CHECK (source IN ('web','pwa','curl','mcp','demo')), -- demo : fiches de démonstration (seed)
   statut          TEXT NOT NULL CHECK (statut IN ('verifiee','non_verifiee')),
   cree_le         TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -50,9 +51,10 @@ CREATE INDEX IF NOT EXISTS sessions_appareil  ON sessions (appareil_id);
 CREATE TABLE IF NOT EXISTS symptomes (
   session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
   consentement_le TEXT NOT NULL,         -- horodatage du consentement explicite (RGPD art. 9)
-  otite           INTEGER NOT NULL DEFAULT 0,
+  otite           INTEGER NOT NULL DEFAULT 0, -- clé « orl » (otite, nez, gorge) : ancien nom de colonne gardé
   gastro          INTEGER NOT NULL DEFAULT 0,
   irritation      INTEGER NOT NULL DEFAULT 0,
+  conjonctivite   INTEGER NOT NULL DEFAULT 0,
   autre           TEXT,
   declare_le      TEXT NOT NULL DEFAULT (datetime('now'))
 );

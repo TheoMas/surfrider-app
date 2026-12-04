@@ -1,7 +1,7 @@
 // Couche LLM de DocAgent : plusieurs machines de l'équipe, Ollama ou llama.cpp, et tout ce qu'il faut
 // pour que le service survive aux pannes.
 //
-//   OLLAMA_URL="pc=http://100.x:11434=qwen3:14b,terminator=llamacpp+http://100.y:30000=gpt-oss-20b,mac=http://localhost:11434=gemma3:12b"
+//   OLLAMA_URL="principal=http://hote-a:11434=qwen3:14b,relecteur=llamacpp+http://hote-b:30000=gpt-oss-20b,secours=http://localhost:11434=gemma3:12b"
 //
 // Chaque entrée : [nom=]url[=modèle]. 1er = principal, 2e = relecteur, suivants = secours.
 // Préfixe « llamacpp+ » pour un serveur llama.cpp (llama-server, API compatible OpenAI) au lieu d'Ollama.
@@ -22,7 +22,7 @@
 // ou « internet ». Le rapport indique où les données sont allées.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
-import { isPublic } from "./guard.js";
+import { isPublic, nomModele } from "./guard.js";
 
 const env = process.env;
 const DEFAULT_MODEL = env.DOCAGENT_MODEL || "qwen3:14b";
@@ -64,7 +64,7 @@ export const ENDPOINTS = (env.OLLAMA_URL || "http://localhost:11434")
     };
   });
 
-// Machine préférée par agent : 0 = principal, 1 = relecteur. Modifiable : DOCAGENT_ROUTES="correcteur=mac"
+// Machine préférée par agent : 0 = principal, 1 = relecteur. Modifiable : DOCAGENT_ROUTES="correcteur=secours"
 const ROUTES = { analyste: 0, structureur: 0, coherence: 0, fiabilite: 0, correcteur: 0, synthese: 0, verification: 1 };
 for (const pair of (env.DOCAGENT_ROUTES || "").split(",").filter(Boolean)) {
   const [agent, target] = pair.split("=").map((s) => s.trim());
@@ -85,7 +85,8 @@ export function alias(ep) {
 }
 /** En public (site, curl, MCP), une machine n'est désignée que par son rôle ; en local, par son nom. */
 export const nomPublic = (ep) => (isPublic() ? alias(ep) : ep.name);
-export const label = (ep) => `${nomPublic(ep)} · ${ep.model}`;
+/** « modèle principal · qwen3:14b » : en public, jamais de chemin de fichier de modèle. */
+export const label = (ep) => `${nomPublic(ep)} · ${isPublic() ? nomModele(ep.model) : ep.model}`;
 
 const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Remplace les noms et noms d'hôte des machines par leur rôle dans un texte public (messages d'erreur…). */

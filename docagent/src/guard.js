@@ -21,6 +21,9 @@ export function jetonValide(attendu, recu) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Le client est-il un terminal ? (User-Agent curl ou wget) */
+export const estTerminal = (req) => /^(curl|wget)\//i.test(req.get("user-agent") || "");
+
 /** Requête de lecture signée par le rendu serveur de Next (en-tête X-Surf-Interne). Jamais une écriture. */
 export const appelInterne = (req) => req.method === "GET" && jetonValide(env.DOCAGENT_INTERNAL_TOKEN, req.get("x-surf-interne"));
 
@@ -110,14 +113,14 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20, slots: 
     res.set("RateLimit-Policy", `${rate.max};w=${Math.round(rate.windowMs / 1000)}`);
     if (!r.ok) {
       res.set("Retry-After", String(r.retryAfterS));
-      return refus(req, res, 429, `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.`);
+      return refus(req, res, 429, `Trop de demandes (${name}) : réessayez dans ${humanDelay(r.retryAfterS)}.`);
     }
     const slot = slots.acquire(key);
     if (slot.error) {
       res.set("Retry-After", String(retryAfterBusyS));
       return slot.error === "ip"
-        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours : attends qu'elle se termine, puis réessaie dans ${humanDelay(retryAfterBusyS)}.`)
-        : refus(req, res, 503, `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.`);
+        ? refus(req, res, 429, `Une demande (${name}) est déjà en cours : attendez qu'elle se termine, puis réessayez dans ${humanDelay(retryAfterBusyS)}.`)
+        : refus(req, res, 503, `Les modèles sont occupés (${global} demandes en cours) : réessayez dans quelques secondes.`);
     }
     res.on("close", slot.release);
     res.on("finish", slot.release);
@@ -131,7 +134,7 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20, slots: 
    */
   mw.verifier = (ip) => {
     const r = limiter.hit(ip || "inconnu");
-    return r.ok ? null : `Trop de demandes (${name}) : réessaie dans ${humanDelay(r.retryAfterS)}.`;
+    return r.ok ? null : `Trop de demandes (${name}) : réessayez dans ${humanDelay(r.retryAfterS)}.`;
   };
   /**
    * Débit PUIS place de concurrence, hors middleware : pour un outil MCP qui appelle les modèles.
@@ -142,8 +145,8 @@ export function guard({ name, rate, perIp, global, retryAfterBusyS = 20, slots: 
     const refusDebit = mw.verifier(key);
     if (refusDebit) return { erreur: refusDebit };
     const slot = slots.acquire(key);
-    if (slot.error === "ip") return { erreur: `Une demande (${name}) est déjà en cours depuis ton appareil : attends qu'elle se termine.` };
-    if (slot.error) return { erreur: `Les modèles sont occupés (${global} demandes en cours) : réessaie dans quelques secondes.` };
+    if (slot.error === "ip") return { erreur: `Une demande (${name}) est déjà en cours depuis votre appareil : attendez qu'elle se termine.` };
+    if (slot.error) return { erreur: `Les modèles sont occupés (${global} demandes en cours) : réessayez dans quelques secondes.` };
     return { liberer: slot.release };
   };
   return mw;
@@ -195,27 +198,51 @@ export function requireAdmin(req, res, next) {
 
 const URL_RE = /\bhttps?:\/\/[^\s"'),;]+/gi;
 const IP_RE = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g;
-/** Adresses (URL, IP) et noms des machines (terminator…) remplacés : en public, une machine n'est qu'un rôle. */
-const scrub = (s) => (typeof s === "string" ? masquerMachines(s.replace(URL_RE, "[adresse interne]").replace(IP_RE, "[adresse interne]")) : s);
+// Chemin de fichier absolu (Unix ou Windows) : « /home/x/modeles/m.gguf », « C:\modeles\m.gguf ».
+const CHEMIN_RE = /(?<![\w.:/])(?:\/[\w.@+-]+){2,}\/?|\b[A-Za-z]:\\[^\s"'),;]+/g;
+/** Adresses (URL, IP), chemins de fichiers et noms des machines remplacés : en public, une machine n'est qu'un rôle. */
+export const scrub = (s) => (typeof s === "string"
+  ? masquerMachines(s.replace(URL_RE, "[adresse interne]").replace(IP_RE, "[adresse interne]").replace(CHEMIN_RE, "[fichier]"))
+  : s);
 
-/** État des modèles sans URL ni IP : on garde les noms (pc, terminator, mac), zones et métriques. */
+/**
+ * Nom public d'un modèle : « /home/x/modeles/gpt-oss-20b-Q4_K_M.gguf » → « gpt-oss-20b-Q4_K_M » ;
+ * « qwen3:14b » reste « qwen3:14b ». Jamais de chemin ni de nom de machine.
+ */
+export function nomModele(m) {
+  if (typeof m !== "string") return m;
+  const base = m.split(/[\\/]/).filter(Boolean).pop() ?? m;
+  return masquerMachines(base.replace(/\.(gguf|bin|safetensors)$/i, ""));
+}
+
+/** État des modèles sans URL, IP ni chemin : chaque machine n'est désignée que par son rôle (modèle principal, relecteur…). */
 export function publicStatus(ai) {
   if (!isPublic() || !ai) return ai;
   return {
     ...ai,
     reason: scrub(ai.reason),
     routes: Object.fromEntries(Object.entries(ai.routes ?? {}).map(([a, n]) => [a, scrub(n)])),
-    endpoints: ai.endpoints.map(({ url, ...e }) => ({
+    ...(ai.model !== undefined && { model: nomModele(ai.model) }),
+    endpoints: ai.endpoints.map(({ url, host, ...e }) => ({
       ...e,
       name: scrub(e.name),
+      ...(e.model !== undefined && { model: nomModele(e.model) }),
       lastError: scrub(e.lastError),
       events: (e.events ?? []).map((ev) => ({ ...ev, msg: scrub(ev.msg) })),
     })),
   };
 }
 
-/** Modèles installés par machine, sans URL. */
-export const publicModels = (list) => (isPublic() && Array.isArray(list) ? list.map(({ url, ...m }) => ({ ...m, name: scrub(m.name), error: scrub(m.error) })) : list);
+/** Modèles installés par machine : rôle et noms de modèles seulement (ni URL, ni chemin de fichier). */
+export const publicModels = (list) => (isPublic() && Array.isArray(list)
+  ? list.map(({ url, ...m }) => ({
+    ...m,
+    name: scrub(m.name),
+    ...(m.wanted !== undefined && { wanted: nomModele(m.wanted) }),
+    ...(m.models !== undefined && { models: Array.isArray(m.models) ? [...new Set(m.models.map(nomModele))] : m.models }),
+    ...(m.error !== undefined && { error: scrub(m.error) }),
+  }))
+  : list);
 
 const publicRun = (run) => {
   if (!run || typeof run !== "object") return run;

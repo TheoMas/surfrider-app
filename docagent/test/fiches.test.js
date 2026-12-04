@@ -33,10 +33,13 @@ after(() => { server.close(); server.closeAllConnections(); });
 // Chaque requête vient d'une IP différente (sauf si on en impose une) : les limites ne se mélangent pas.
 let n = 0;
 const ip = () => `198.18.${Math.floor(++n / 250)}.${n % 250}`;
-const req = (path, { method = "GET", body, headers = {}, from = ip() } = {}) =>
+// En-têtes qu'un navigateur envoie depuis le site : une fiche créée ainsi est « verifiee ».
+const SITE_WEB = "https://surfrider-app.nirox-server.com";
+const NAVIGATEUR = { Origin: SITE_WEB, "Sec-Fetch-Site": "same-origin" };
+const req = (path, { method = "GET", body, headers = {}, from = ip(), navigateur = method === "POST" } = {}) =>
   fetch(base + path, {
     method,
-    headers: { "X-Forwarded-For": from, ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
+    headers: { "X-Forwarded-For": from, ...(navigateur && NAVIGATEUR), ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
 
@@ -120,7 +123,7 @@ test("symptômes : créateur + consentement obligatoires, jamais publics, seulem
   const csv = await (await req("/api/fiches/export.csv", { headers: { "X-DocAgent-Admin": ADMIN } })).text();
   const ligne = csv.split("\n").find((l) => l.startsWith(s.id));
   assert.ok(ligne, "la fiche est dans l'export");
-  assert.match(csv.split("\n")[0], /otite/);
+  assert.match(csv.split("\n")[0], /;orl;/);
 });
 
 test("l'export CSV exclut les fiches non vérifiées par défaut, et neutralise les formules", async () => {
@@ -224,7 +227,7 @@ test("curl / renvoie l'accueil en texte (et non la page de démo HTML), en moins
   assert.equal(r.status, 200);
   assert.match(r.type, /^text\/plain; charset=utf-8/);
   assert.doesNotMatch(r.body, /<html|<!doctype/i);
-  assert.match(r.body, /copier-coller une commande/);
+  assert.match(r.body, /copiez-collez une commande/);
   for (const l of r.body.split("\n")) assert.ok(termMod.sansAnsi(l).length <= 80, `ligne trop longue : « ${termMod.sansAnsi(l)} »`);
   const plain = await brut("/?plain", { "User-Agent": "curl/8.5.0" });
   assert.doesNotMatch(plain.body, /\x1b\[/);
@@ -247,4 +250,99 @@ test("un écran curl inconnu répond 404 avec l'aide, en texte", async () => {
   const r = await brut("/nimporte-quoi", { "User-Agent": "curl/8.5.0" });
   assert.equal(r.status, 404);
   assert.match(r.body, /Écran inconnu/);
+});
+
+// ───────────────────────── Harmonisation : statut, relecture, démo, symptômes ─────────────────────────
+
+test("statut : « verifiee » seulement depuis le site (Sec-Fetch-Site same-origin + Origin du site), sinon « non_verifiee »", async () => {
+  const creer = async (headers, opts = {}) => (await req("/api/fiches/sessions", { method: "POST", body: fiche(), navigateur: false, headers, ...opts })).json();
+  assert.equal((await creer({})).statut, "non_verifiee", "curl -H 'Content-Type: application/json' sans en-tête de navigateur");
+  assert.equal((await creer({ Origin: SITE_WEB })).statut, "non_verifiee", "Origin seule");
+  assert.equal((await creer({ "Sec-Fetch-Site": "same-origin" })).statut, "non_verifiee", "Sec-Fetch-Site seul");
+  assert.equal((await creer({ "Sec-Fetch-Site": "same-origin", Origin: "https://site-pirate.example" })).statut, "non_verifiee");
+  assert.equal((await creer({ "Sec-Fetch-Site": "same-site", Origin: SITE_WEB })).statut, "non_verifiee", "same-site refusé en production");
+  assert.equal((await creer({ "Sec-Fetch-Site": "same-origin", Origin: "http://localhost:3000" })).statut, "non_verifiee", "localhost seulement hors production");
+  assert.equal((await creer({ ...NAVIGATEUR, "User-Agent": "curl/8.5.0" })).statut, "non_verifiee", "un terminal n'est jamais vérifié");
+  assert.equal((await creer(NAVIGATEUR)).statut, "verifiee");
+});
+
+test("statutDeLaFiche hors production : localhost:3000 admis, same-site aussi", async () => {
+  const { statutDeLaFiche } = await import("../src/fiches.js");
+  const faux = (h) => ({ get: (k) => h[k.toLowerCase()] });
+  const save = process.env.DOCAGENT_PUBLIC;
+  delete process.env.DOCAGENT_PUBLIC;
+  try {
+    assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:3000", "sec-fetch-site": "same-site" })), "verifiee");
+    assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:3000", "sec-fetch-site": "cross-site" })), "non_verifiee");
+    assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:4000", "sec-fetch-site": "same-site" })), "non_verifiee");
+  } finally { process.env.DOCAGENT_PUBLIC = save; }
+});
+
+test("POST /sessions/:id/verifier : jeton admin, passe la fiche à « verifiee » et renvoie la fiche publique", async () => {
+  const s = await (await req("/api/fiches/sessions", { method: "POST", body: fiche(), navigateur: false })).json();
+  assert.equal(s.statut, "non_verifiee");
+  const url = `/api/fiches/sessions/${s.id}/verifier`;
+  assert.equal((await req(url, { method: "POST", navigateur: false })).status, 403);
+  assert.equal((await req(url, { method: "POST", headers: { "X-DocAgent-Admin": "faux" } })).status, 403);
+  const r = await req(url, { method: "POST", headers: { "X-DocAgent-Admin": ADMIN } });
+  assert.equal(r.status, 200);
+  const v = await r.json();
+  assert.equal(v.id, s.id);
+  assert.equal(v.statut, "verifiee");
+  assert.ok(!("appareil_id" in v) && !("client_uuid" in v));
+  assert.equal((await req("/api/fiches/sessions/00000000-0000-0000-0000-000000000000/verifier", { method: "POST", headers: { "X-DocAgent-Admin": ADMIN } })).status, 404);
+});
+
+test("GET /admin/ping : 204 avec le jeton admin, 403 sinon", async () => {
+  assert.equal((await req("/api/fiches/admin/ping")).status, 403);
+  assert.equal((await req("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": "faux" } })).status, 403);
+  const r = await req("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": ADMIN } });
+  assert.equal(r.status, 204);
+});
+
+test("symptômes : clés finales (orl, gastro, irritation, conjonctivite, autre), « otite » toujours acceptée", async () => {
+  const h = { "X-Appareil": APPAREIL };
+  const a = await (await req("/api/fiches/sessions", { method: "POST", body: fiche() })).json();
+  assert.equal((await req(`/api/fiches/sessions/${a.id}/symptomes`, { method: "POST", headers: h, body: { consentement: true, orl: true, conjonctivite: true, autre: true } })).status, 204);
+  const b = await (await req("/api/fiches/sessions", { method: "POST", body: fiche() })).json();
+  assert.equal((await req(`/api/fiches/sessions/${b.id}/symptomes`, { method: "POST", headers: h, body: { consentement: true, otite: true } })).status, 204);
+  assert.equal((await req(`/api/fiches/sessions/${b.id}/symptomes`, { method: "POST", headers: h, body: { consentement: true, gastro_enterite: true } })).status, 400);
+  const csv = (await (await req("/api/fiches/export.csv", { headers: { "X-DocAgent-Admin": ADMIN } })).text()).split("\n");
+  const cols = csv[0].replace("﻿", "").split(";");
+  const val = (id, col) => csv.find((l) => l.startsWith(id)).split(";")[cols.indexOf(col)];
+  for (const c of ["orl", "gastro", "irritation", "conjonctivite", "symptome_autre"]) assert.ok(cols.includes(c), c);
+  assert.equal(val(a.id, "orl"), "1");
+  assert.equal(val(a.id, "conjonctivite"), "1");
+  assert.equal(val(a.id, "symptome_autre"), "oui");
+  assert.equal(val(b.id, "orl"), "1", "otite → orl");
+});
+
+test("pseudo : même règle que curl et le MCP (caractères de contrôle refusés) ; erreurs zod en français", async () => {
+  const r = await req("/api/fiches/sessions", { method: "POST", body: fiche({ pseudo: "Léa\u001b[31m" }) });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).details.join(" "), /caractères de contrôle interdits/);
+  const t = await req("/api/fiches/sessions", { method: "POST", body: fiche({ spot_id: 42 }) });
+  const details = (await t.json()).details.join(" ");
+  assert.doesNotMatch(details, /Invalid input|expected/);
+  assert.match(details, /spot_id : .*(attendu|invalide)/i);
+});
+
+test("stats : fiches de démo exclues des agrégats et comptées à part (demo), non vérifiées incluses et signalées", async () => {
+  const avant = await (await req("/api/fiches/stats")).json();
+  assert.equal(avant.inclut_non_verifiees, true);
+  assert.equal(typeof avant.demo, "number");
+  dbMod.createSession({ spot_id: "mimizan-plage", date: "2026-12-02", duree_min: 600, pollution: { dechets: true }, client_uuid: "demo-stats" }, { source: "demo", statut: "verifiee" });
+  const apres = await (await req("/api/fiches/stats")).json();
+  assert.equal(apres.demo, avant.demo + 1);
+  assert.equal(apres.sessions, avant.sessions, "la fiche de démo n'est pas comptée");
+  assert.equal(apres.heures_dans_l_eau, avant.heures_dans_l_eau);
+  assert.ok(!apres.par_spot.some((p) => p.id === "mimizan-plage"));
+  const spot = await (await req("/api/fiches/spots/mimizan-plage")).json();
+  assert.equal(spot.dernieres_sessions.length, 1, "visible dans les listes");
+  assert.equal(spot.dernieres_sessions[0].source, "demo");
+  assert.equal(spot.sessions_comptees, 0);
+  assert.equal(spot.pollution_signalee.dechets, 0);
+  assert.equal((await (await req("/api/fiches/spots")).json()).find((s) => s.id === "mimizan-plage").sessions_du_mois, 0);
+  const csv = await (await req("/api/fiches/export.csv?inclure=non_verifiees", { headers: { "X-DocAgent-Admin": ADMIN } })).text();
+  assert.ok(!csv.includes(spot.dernieres_sessions[0].id), "jamais dans l'export");
 });

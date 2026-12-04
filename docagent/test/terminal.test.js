@@ -86,7 +86,7 @@ test("curl -A curl/8 / renvoie du text/plain", async () => {
   const r = await curl("/", { ua: "curl/8" });
   verifierEcran(r);
   assert.match(r.body, /Surfrider App/);
-  assert.match(r.body, /copier-coller une commande/);
+  assert.match(r.body, /copiez-collez une commande/);
 });
 
 test("chaque écran est rendu : 80 colonnes, < 1 s, en-têtes, en couleurs puis en ?plain", async () => {
@@ -341,16 +341,24 @@ test("Open-Meteo en panne : le cache garde les dernières conditions (et leur he
     assert.equal(await meteo.rafraichirConditions(db, { fetchFn: fauxOpenMeteo({ marineEnPanne: true, meteoEnPanne: true }).fetchFn }), 0);
     assert.equal(lire().houle.hauteur_m, 2.2);
     assert.equal(lire().recu_le, "2026-12-03T13:30:00.000Z");
-    // Seule la Marine API en panne : le vent est mis à jour, la houle d'avant reste.
-    await meteo.rafraichirConditions(db, { fetchFn: fauxOpenMeteo({ marineEnPanne: true }).fetchFn });
+    assert.equal(lire().marine_recu_le, "2026-12-03T13:30:00.000Z");
+    assert.equal(lire().meteo_recu_le, "2026-12-03T13:30:00.000Z");
+    // Seule la Marine API en panne : le vent est mis à jour, la houle d'avant reste, avec SON heure.
+    await meteo.rafraichirConditions(db, { fetchFn: fauxOpenMeteo({ marineEnPanne: true }).fetchFn, maintenant: new Date("2026-12-03T17:30:00Z") });
     assert.equal(lire().houle.hauteur_m, 2.2);
     assert.equal(lire().vent.vitesse_kmh, 18);
+    assert.equal(lire().marine_recu_le, "2026-12-03T13:30:00.000Z", "la houle garde son heure");
+    assert.equal(lire().meteo_recu_le, "2026-12-03T17:30:00.000Z");
+    assert.equal(lire().recu_le, "2026-12-03T13:30:00.000Z", "recu_le = la plus ancienne des deux");
+    // getSpot est le sérialiseur de GET /api/fiches/spots/:id : les deux heures y sont exposées.
+    assert.ok(db.listSpots().find((x) => x.id === "hendaye-plage").conditions.meteo_recu_le, "exposé aussi dans la liste");
     // Une exception réseau ne fait rien tomber.
     assert.equal(await meteo.rafraichirConditions(db, { fetchFn: async () => { throw new Error("ECONNRESET"); } }), 0);
   } finally { console.error = erreurs; }
   const r = await curl("/spots/hendaye-plage?plain");
   verifierEcran(r);
-  assert.match(r.body, /Conditions de/);
+  assert.match(r.body, /Houle de (03\/12 à )?14 h 30, vent de (03\/12 à )?18 h 30/, "deux heures distinctes");
+  assert.match(r.body, /dernières connues/, "la plus ancienne fait foi");
 });
 
 test("marées : prochaine pleine et basse mer lues sur la hauteur d'eau horaire", () => {
@@ -537,11 +545,56 @@ test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F,
     const r = await curl(`${p}?plain`);
     verifierEcran(r);
     for (const attendu of [`curl ${SITE}/spots`, `curl ${SITE}/spots/anglet-les-cavaliers`, `curl ${SITE}/sessions`,
-      `curl ${SITE}/session/${id}`, `curl ${SITE}/stats`, `curl ${SITE}/vague`, `curl ${SITE}/sessions \\`,
+      `curl ${SITE}/sessions/${id}`, `curl ${SITE}/stats`, `curl ${SITE}/vague`, `curl ${SITE}/sessions \\`,
       '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "curl -F fichier=@rapport.pdf \\", `${SITE}/verifier`,
       "curl.exe", "?plain"])
       assert.ok(r.body.includes(attendu), `${p} devrait contenir « ${attendu} »`);
   }
   const aide = (await curl("/aide?plain")).body;
   for (const v of ["claire ou trouble", "oui ou non", "bodyboard", "AAAA-MM-JJ", "de 1 à 600"]) assert.ok(aide.includes(v), v);
+});
+
+// ───────────────────────── Harmonisation ─────────────────────────
+
+/** Lignes d'un cadre coupées par l'ellipse (texte trop long pour 80 colonnes). */
+const coupees = (t) => t.split("\n").map((l) => E.sansAnsi(l)).filter((l) => /… │$/.test(l));
+
+test("/ et /aide : aucun texte coupé, vouvoiement, adresses du web, de /docagent et du MCP, /sessions/<id> mis en avant", async () => {
+  for (const p of ["/", "/aide", "/?plain", "/aide?plain"]) {
+    const r = await curl(p);
+    verifierEcran(r);
+    assert.deepEqual(coupees(r.body), [], p);
+    assert.doesNotMatch(r.body, /\b(Tape|Mets|ajoute|réessaie|passe par|Ta fiche|tu|ton|ta)\b/, `${p} : tutoiement`);
+    assert.doesNotMatch(r.body, /\/session\//, `${p} : /sessions/<id>, l'adresse du web`);
+  }
+  const accueil = (await curl("/?plain")).body;
+  assert.match(accueil, /Surfrider App/);
+  assert.ok(accueil.includes(SITE) && accueil.includes("/docagent") && accueil.includes("/mcp"));
+  assert.match(accueil, /curl https?:\/\/\S+\/sessions\/[0-9a-f]{8}/);
+});
+
+test("fiche de démo et fiche non vérifiée : badges, déchets décrits, attribution Open-Meteo, 80 colonnes, < 1 s", async () => {
+  const demo = db.createSession({
+    spot_id: "biarritz-grande-plage", date: "2026-11-30", duree_min: 45, pseudo: "demo-surfeur",
+    pollution: { dechets: true, dechets_description: "Bouteilles et filets de pêche emmêlés sur le haut de plage, au pied de la digue" },
+  }, { source: "demo", statut: "verifiee" }).session;
+  db.db.prepare("UPDATE sessions SET conditions = ? WHERE id = ?")
+    .run(JSON.stringify({ houle: { hauteur_m: 1.2, periode_s: 10 }, recu_le: "2026-11-30T08:00:00Z" }), demo.id);
+  const r = await curl(`/sessions/${demo.id.slice(0, 8)}?plain`);
+  verifierEcran(r);
+  assert.match(r.body, /◆ démo/);
+  assert.match(r.body, /Déchets vus\s+Bouteilles et filets/);
+  assert.match(r.body, /Données météo : Open-Meteo\.com/, "attribution sur l'écran d'une fiche");
+  const liste = await curl("/sessions?plain");
+  verifierEcran(liste);
+  assert.match(liste.body, /◆ démo/);
+  const stats = await curl("/stats?plain");
+  verifierEcran(stats);
+  assert.match(stats.body, /fiches de démo, jamais comptées/);
+  assert.match(stats.body, /non vérifiées \(envoyées depuis un terminal\), comptées/);
+
+  const poste = await curl("/sessions?plain", { method: "POST", body: "spot=hendaye-plage&duree=45" });
+  verifierEcran(poste, { status: 201 });
+  assert.match(poste.body, /Votre fiche/);
+  assert.match(poste.body, /non vérifiée \(envoyée depuis un terminal\)/);
 });

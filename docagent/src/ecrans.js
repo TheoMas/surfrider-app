@@ -4,6 +4,9 @@
 // Seule exception aux 80 colonnes : une adresse web seule sur sa ligne, jamais coupée pour rester cliquable.
 import { ATTRIBUTION } from "./meteo.js";
 import { ACTIVITES } from "./surf-heuristiques.js";
+import { duree, nombre, houle, dateCourte, dateLongue, libelleStatut, POLLUTIONS } from "./surf-commun.js";
+
+export { duree }; // formats communs (surf-commun.js) : « 1 h 30 », « 1,5 m », « — », dates fr-FR
 
 export const LARGEUR = 80;
 const INTERIEUR = LARGEUR - 6; // « ␣␣│␣ » + contenu + « ␣│ »
@@ -89,18 +92,14 @@ export function barre(valeur, max, n) {
 
 // ───────────────────────── Formats ─────────────────────────
 
-const nombre = (v, n = 1) => (v == null ? "?" : v.toFixed(n).replace(".", ","));
 const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
 export const cardinal = (deg) => (deg == null ? "?" : POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16]);
-export const duree = (min) => (min == null ? "?" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`);
-const dateCourte = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "?");
-const dateLongue = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "?");
-const heureFr = (hhmm) => (hhmm ? hhmm.replace(":", " h ") : "?");
+const heureFr = (hhmm) => (hhmm ? hhmm.replace(":", " h ") : "—");
 
 /** Heure (Europe/Paris) d'un horodatage ISO : « 14 h 30 », précédée de la date si ce n'est pas aujourd'hui. */
 export function quand(iso, maintenant = new Date()) {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "?";
+  if (Number.isNaN(d.getTime())) return "—";
   const jour = (x) => x.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit" });
   const h = d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
   return jour(d) === jour(maintenant) ? h : `${jour(d)} à ${h}`;
@@ -110,26 +109,40 @@ const METEO = [[0, "ciel dégagé"], [3, "nuageux"], [48, "brouillard"], [57, "b
   [82, "averses"], [86, "averses de neige"], [99, "orage"]];
 const temps = (code) => (code == null ? null : METEO.find(([max]) => code <= max)?.[1] ?? null);
 
-const houleCourte = (h) => (h?.hauteur_m == null ? "-" : `${nombre(h.hauteur_m)} m · ${h.periode_s ?? "?"} s`);
+const houleCourte = (h) => houle(h?.hauteur_m, h?.periode_s);
 function couleurHoule(c, h, texte) {
   const m = h?.hauteur_m;
   return m == null ? c("dim", texte) : c(m < 0.5 ? "dim" : m < 1.5 ? "vert" : m < 2.5 ? "jaune" : "rouge", texte);
 }
 
-/** Ligne de bas de cadre : heure des conditions (on ne sert jamais une donnée sans dire de quand elle date). */
+/**
+ * Ligne de bas de cadre : heure des conditions (on ne sert jamais une donnée sans dire de quand elle date).
+ * Houle et vent viennent de deux API : si leurs heures diffèrent, chacune est donnée. L'alerte se fonde
+ * sur la plus ancienne (recu_le).
+ */
 function heureConditions(c, cond, maintenant = new Date()) {
   if (!cond?.recu_le) return c("dim", "  Conditions pas encore reçues d'Open-Meteo.");
   const ageH = (maintenant - new Date(cond.recu_le)) / 3_600_000;
   const vieux = ageH > 2 ? c("jaune", " (dernières connues, Open-Meteo injoignable)") : "";
-  return `  ${c("dim", `Conditions de ${quand(cond.recu_le, maintenant)}`)}${vieux}`;
+  const m = cond.marine_recu_le, v = cond.meteo_recu_le;
+  const ecart = m && v && Math.abs(new Date(m) - new Date(v)) > 15 * 60_000;
+  const texte = ecart ? `Houle de ${quand(m, maintenant)}, vent de ${quand(v, maintenant)}` : `Conditions de ${quand(cond.recu_le, maintenant)}`;
+  const ligne = `  ${c("dim", texte)}${vieux}`;
+  return largeur(ligne) <= LARGEUR ? ligne : `  ${c("dim", texte)}\n ${vieux}`; // jamais plus de 80 colonnes
 }
 
-const POLLUTION = [["dechets", "déchets"], ["eau_trouble", "eau trouble"], ["odeur", "odeur"], ["mousse_ou_irisation", "mousse, irisation"]];
+const POLLUTION = POLLUTIONS.map((p) => [p.cle, p.libelle.toLowerCase()]);
 const pollutionTexte = (p) => POLLUTION.filter(([k]) => p?.[k]).map(([, l]) => l).join(", ");
 
-/** Badge de statut ; aligne : complété à la largeur de « ● non vérifiée » (colonnes des listes). */
-function badge(c, statut, { aligne = true } = {}) {
-  return statut === "non_verifiee" ? c("jaune", "● non vérifiée") : c("vert", "✓ vérifiée") + (aligne ? "    " : "");
+/**
+ * Badge d'une fiche ({ source, statut }) : « démo », « non vérifiée » ou « vérifiée ».
+ * court : forme des listes, complétée à 14 colonnes ; sinon le libellé complet (libelleStatut).
+ */
+function badge(c, f, { court = true } = {}) {
+  const lib = libelleStatut(f);
+  if (f?.source === "demo") return c("magenta", court ? coupe("◆ démo", 14) : `◆ ${lib}`);
+  if (lib) return c("jaune", court ? "● non vérifiée" : `● ${lib}`);
+  return c("vert", court ? coupe("✓ vérifiée", 14) : "✓ vérifiée");
 }
 
 const exemple = ({ c }, commande) => `  ${c("cyan", commande)}`;
@@ -144,7 +157,7 @@ export function commandesListe({ ex = {} } = {}) {
     ["/spots", "les 22 spots, la houle du moment, les sessions du mois", "/spots"],
     ["/spots/<id>", "un spot : houle, vent, marée, pollution, sessions", `/spots/${ex.spot ?? "anglet-les-cavaliers"}`],
     ["/sessions", "les 10 dernières sessions", "/sessions"],
-    ["/session/<id>", "une fiche (les 8 premiers caractères de l'id)", `/session/${ex.session ?? "<id>"}`],
+    ["/sessions/<id>", "une fiche (8 premiers caractères de l'identifiant)", `/sessions/${ex.session ?? "<id>"}`],
     ["/stats", "heures dans l'eau et pollution, en barres", "/stats"],
     ["/vague", "une vague qui déferle (moins de 3 s)", "/vague"],
     ["/aide", "toutes les commandes et les valeurs admises", "/aide"],
@@ -156,10 +169,10 @@ function commandes(ctx) {
   const lignes = [];
   commandesListe(ctx).forEach(([chemin, desc, ex], i) => {
     if (i) lignes.push("");
-    lignes.push(`${c("gras", coupe(chemin, 15))} ${c("dim", desc)}`);
+    lignes.push(`${c("gras", coupe(chemin, 16))} ${c("dim", desc)}`);
     lignes.push(c("cyan", `curl ${site}${ex}`));
   });
-  return cadre(ctx, "Lire : copier-coller une commande", lignes);
+  return cadre(ctx, "Lire : copiez-collez une commande", lignes);
 }
 
 /** Commande curl -d complète (lignes à copier ; la continuation \ marche sous Linux et macOS). */
@@ -171,8 +184,8 @@ function enregistrer(ctx, spot = ctx.ex?.spot ?? "anglet-les-cavaliers", { detai
   return cadre(ctx, "Écrire : enregistrer une session", [
     ...commandeSession(ctx, spot).map((l) => c("cyan", l)),
     "",
-    c("dim", "Répond avec la fiche et son adresse sur le site. Elle reste « non vérifiée »"),
-    c("dim", "jusqu'à relecture par l'équipe."),
+    c("dim", "La réponse donne votre fiche et son adresse sur le site. Elle reste"),
+    c("dim", "« non vérifiée (envoyée depuis un terminal) » jusqu'à relecture."),
     ...(detail ? [] : [c("dim", "Champs et valeurs admises : /aide")]),
   ]);
 }
@@ -184,21 +197,29 @@ function verifier(ctx) {
     "",
     c("dim", "Formats : .txt, .md, .pdf, .docx · 10 Mo au plus · rien n'est conservé."),
     c("dim", "Les agents (analyste, cohérence, fiabilité…) rendent leur verdict ici,"),
-    c("dim", "en texte sur 80 colonnes. Compter de quelques secondes à une minute."),
+    c("dim", "en texte sur 80 colonnes. Comptez de quelques secondes à une minute."),
   ]);
 }
 
 function windows(ctx) {
   const { c } = ctx;
   return cadre(ctx, "Sous Windows", [
-    `Tape ${c("gras", "curl.exe")} au lieu de curl (dans PowerShell 5, curl est un alias`,
-    "d'Invoke-WebRequest). Mets chaque commande sur une seule ligne, sans les \\.",
+    `Tapez ${c("gras", "curl.exe")} au lieu de curl : dans PowerShell 5, curl est un alias`,
+    "d'Invoke-WebRequest. Écrivez chaque commande sur une ligne, sans les \\.",
     c("cyan", `curl.exe ${ctx.site}/spots`),
-    `Caractères bizarres ? ${c("gras", "chcp 65001")} (UTF-8), ou ajoute ${c("gras", "?plain")} à l'adresse.`,
+    `Caractères illisibles ? Tapez ${c("gras", "chcp 65001")} (UTF-8),`,
+    `ou ajoutez ${c("gras", "?plain")} à l'adresse.`,
   ], { couleur: "dim" });
 }
 
 const VAGUE_ACCUEIL = VAGUE;
+
+/** Adresses des autres faces : le site web, la vérification de documents (/docagent) et le MCP. */
+function adresses({ c, site }) {
+  const une = `  ${c("dim", "Web :")} ${c("cyan", site)} ${c("dim", "·")} ${c("cyan", "/docagent")} ${c("dim", "· MCP :")} ${c("cyan", "/mcp")}`;
+  if (largeur(une) <= LARGEUR) return [une];
+  return [`  ${c("dim", "Site web, /docagent (vérifier un document) et /mcp (assistant IA) :")}`, c("cyan", site)];
+}
 
 export function accueil(ctx, nom) {
   const { c } = ctx;
@@ -207,9 +228,10 @@ export function accueil(ctx, nom) {
     `  ${c("bleu", VAGUE_ACCUEIL)}`,
     `  ${c("gras", nettoyer(nom))}  ${c("dim", "· version terminal")}`,
     "",
-    "  Les surfeurs racontent leur session, l'appli en fait une fiche pour Surfrider.",
+    "  Racontez votre session : Surfrider App en fait une fiche pour Surfrider.",
     "  Temps passé dans l'eau, fréquentation, pollution observée : toute l'année,",
     "  pas seulement l'été, pour suivre la qualité de l'eau des spots.",
+    ...adresses(ctx),
     `  ${c("bleu", VAGUE_ACCUEIL)}`,
     "",
     ...commandes(ctx),
@@ -220,7 +242,7 @@ export function accueil(ctx, nom) {
     "",
     ...windows(ctx),
     "",
-    c("dim", "  Sans couleurs : ajouter ?plain à l'adresse (ex. /spots?plain)."),
+    c("dim", "  Sans couleurs : ajoutez ?plain à l'adresse (ex. /spots?plain)."),
     "",
   ].join("\n");
 }
@@ -247,7 +269,7 @@ export function champs(ctx) {
     ...lignes,
     "",
     c("dim", "Tout autre champ est refusé, avec un exemple. Pas de symptômes par curl :"),
-    c("dim", "ils demandent un consentement, dans l'appli web."),
+    c("dim", "ils demandent un consentement explicite, sur le site web."),
   ]);
 }
 
@@ -269,7 +291,7 @@ export function aide(ctx, nom, { inconnu } = {}) {
     "",
     ...windows(ctx),
     "",
-    c("dim", "  Sans couleurs : ajouter ?plain à l'adresse. Accueil : /"),
+    c("dim", "  Sans couleurs : ajoutez ?plain à l'adresse. Accueil : /"),
     "",
   ].join("\n");
 }
@@ -300,7 +322,7 @@ function lignesSessions(ctx, sessions, { avecSpot = true } = {}) {
   const out = [];
   for (const s of sessions) {
     const lieu = avecSpot ? `${nettoyer(s.spot_nom)} · ${nettoyer(s.ville)}` : nettoyer(s.discipline ?? "");
-    out.push(`${c("cyan", s.id.slice(0, 8))}  ${dateCourte(s.date)}  ${coupe(lieu, 30)}  ${coupe(duree(s.duree_min), 7, { droite: true })}  ${badge(c, s.statut)}`);
+    out.push(`${c("cyan", s.id.slice(0, 8))}  ${coupe(dateCourte(s.date), 8)}  ${coupe(lieu, 26)}  ${coupe(duree(s.duree_min), 7, { droite: true })}  ${badge(c, s)}`);
     const detail = [avecSpot && s.discipline, s.pseudo && nettoyer(s.pseudo), pollutionTexte(s.pollution) && `pollution : ${pollutionTexte(s.pollution)}`]
       .filter(Boolean).join(" · ");
     if (detail) out.push(c("dim", `          ${coupe(detail, INTERIEUR - 10).trimEnd()}`));
@@ -313,10 +335,11 @@ export function ecranSessions(ctx, sessions) {
   return [
     "",
     ...cadre(ctx, "Dernières sessions", lignesSessions(ctx, sessions)),
-    c("dim", "  « non vérifiée » : envoyée par curl, hors des exports tant que non relue."),
+    c("dim", "  « non vérifiée » : envoyée depuis un terminal, pas encore relue par l'équipe."),
+    c("dim", "  « démo » : fiche de démonstration, hors des statistiques et des exports."),
     "",
     `  ${c("gras", "Une fiche")} ${c("dim", "(les 8 premiers caractères de l'identifiant suffisent)")}`,
-    exemple(ctx, `curl ${site}/session/${sessions[0]?.id.slice(0, 8) ?? "<id>"}`),
+    exemple(ctx, `curl ${site}/sessions/${sessions[0]?.id.slice(0, 8) ?? "<id>"}`),
     "",
   ].join("\n");
 }
@@ -329,7 +352,7 @@ function lignesConditions(ctx, cond) {
   const out = [];
   if (cond.houle) out.push(l("Houle", `${couleurHoule(c, cond.houle, houleCourte(cond.houle))}${dir(cond.houle.direction_deg)}`));
   if (cond.houle_fond) out.push(l("Houle de fond", `${houleCourte(cond.houle_fond)}${dir(cond.houle_fond.direction_deg)}`));
-  if (cond.vent) out.push(l("Vent", `${cond.vent.vitesse_kmh ?? "?"} km/h, rafales ${cond.vent.rafales_kmh ?? "?"}${dir(cond.vent.direction_deg)}`));
+  if (cond.vent) out.push(l("Vent", `${nombre(cond.vent.vitesse_kmh, 0)} km/h, rafales ${nombre(cond.vent.rafales_kmh, 0)}${dir(cond.vent.direction_deg)}`));
   const t = [cond.eau_c != null && `eau ${nombre(cond.eau_c)} °C`, cond.air_c != null && `air ${nombre(cond.air_c)} °C`, temps(cond.code_meteo)].filter(Boolean);
   if (t.length) out.push(l("Température", t.join(" · ")));
   if (cond.maree?.pleine_mer || cond.maree?.basse_mer)
@@ -339,7 +362,7 @@ function lignesConditions(ctx, cond) {
 
 export function ecranSpot(ctx, spot, maintenant = new Date()) {
   const { c } = ctx;
-  const n = spot.dernieres_sessions.length;
+  const n = spot.sessions_comptees ?? spot.dernieres_sessions.length; // fiches de démo non comptées
   const qualite = spot.qualite_officielle
     ? `${c("gras", nettoyer(spot.qualite_officielle))} ${c("dim", "(prélèvements officiels, saison balnéaire)")}`
     : c("dim", "non renseignée");
@@ -349,7 +372,7 @@ export function ecranSpot(ctx, spot, maintenant = new Date()) {
       const v = spot.pollution_signalee[k] ?? 0;
       return `${coupe(lib, 18)} ${c(v ? "jaune" : "dim", coupe(barre(v, max, 40) || "·", 40))} ${coupe(`${v}/${n}`, 6, { droite: true })}`;
     })
-    : [c("dim", "Aucune session : rien de signalé pour l'instant.")];
+    : [c("dim", "Aucune session comptée : rien de signalé pour l'instant.")];
   return [
     "",
     ...cadre(ctx, `${nettoyer(spot.nom)} · ${nettoyer(spot.ville)}`, [
@@ -387,12 +410,15 @@ export function ecranSession(ctx, s, { titre = "Fiche de session", urlWeb } = {}
     freq && l("Fréquentation", freq),
     produits && l("Produits", produits),
     l("Pollution", pollutionTexte(s.pollution) ? c("jaune", pollutionTexte(s.pollution)) : c("dim", "rien de signalé")),
+    ...(s.pollution?.dechets_description ? replier(s.pollution.dechets_description, INTERIEUR - 16).map((t, i) => l(i ? "" : "Déchets vus", t)) : []),
+    ...(s.pollution?.autre ? replier(s.pollution.autre, INTERIEUR - 16).map((t, i) => l(i ? "" : "Autre pollution", t)) : []),
     ...(s.commentaire ? replier(s.commentaire, INTERIEUR - 16).map((t, i) => l(i ? "" : "Commentaire", t)) : []),
-    s.conditions?.houle && l("Conditions", `houle ${houleCourte(s.conditions.houle)}${s.conditions.vent ? `, vent ${s.conditions.vent.vitesse_kmh ?? "?"} km/h` : ""}`),
-    l("Statut", `${badge(c, s.statut, { aligne: false })} ${c("dim", `· via ${s.source}`)}`),
+    s.conditions?.houle && l("Conditions", `houle ${houleCourte(s.conditions.houle)}${s.conditions.vent ? `, vent ${nombre(s.conditions.vent.vitesse_kmh, 0)} km/h` : ""}`),
+    l("Statut", badge(c, s, { court: false })),
     l("Identifiant", c("cyan", s.id)),
   ].filter(Boolean);
   const out = ["", ...cadre(ctx, titre, lignes)];
+  if (s.conditions?.houle || s.conditions?.vent) out.push(`  ${c("dim", ATTRIBUTION)}`);
   if (urlWeb) out.push(`  ${c("gras", "Sur le web")}`, c("cyan", urlWeb));
   out.push("");
   return out.join("\n");
@@ -413,7 +439,8 @@ export function ecranStats(ctx, st) {
     ...cadre(ctx, "En chiffres", [
       `${c("gras", coupe(String(st.sessions), 8, { droite: true }))}  sessions enregistrées`,
       `${c("gras", coupe(nombre(st.heures_dans_l_eau), 8, { droite: true }))}  heures passées dans l'eau`,
-      `${c("jaune", coupe(String(st.non_verifiees), 8, { droite: true }))}  ${c("dim", "fiches non vérifiées (arrivées par curl)")}`,
+      `${c("jaune", coupe(String(st.non_verifiees), 8, { droite: true }))}  ${c("dim", "dont non vérifiées (envoyées depuis un terminal), comptées")}`,
+      ...(st.demo ? [`${c("magenta", coupe(String(st.demo), 8, { droite: true }))}  ${c("dim", "fiches de démo, jamais comptées dans ces chiffres")}`] : []),
     ]),
     "",
     ...cadre(ctx, "Heures dans l'eau par spot", spots.length
