@@ -194,7 +194,7 @@ export async function agirSurLeSite({ db, kb, ip, siteUrl, signal, limites, entr
       const brut = res.content?.map((c) => c.text ?? "").join("\n") ?? "";
       etapes.push({ outil: e.outil, ok: !res.isError });
       journal.push(`<resultat outil="${e.outil}" arguments='${JSON.stringify(args)}'${res.isError ? ' erreur="oui"' : ""}>\n${tronquer(brut)}\n</resultat>`);
-      if (!res.isError) cartesDepuis(e.outil, brut, cartes);
+      if (!res.isError) cartesDepuis(e.outil, brut, cartes, args);
     }
   } finally {
     await client.close().catch(() => {});
@@ -204,7 +204,7 @@ export async function agirSurLeSite({ db, kb, ip, siteUrl, signal, limites, entr
 }
 
 /** Ce que le site affiche sous la réponse : fiche à envoyer, liens vers les pages, verdict de fiabilité. */
-function cartesDepuis(outil, brut, cartes) {
+function cartesDepuis(outil, brut, cartes, args = {}) {
   let d;
   try { d = JSON.parse(brut); } catch { return; }
   const ajouter = (c) => { if (!cartes.some((x) => x.type === c.type && x.href === c.href)) cartes.push(c); };
@@ -214,7 +214,12 @@ function cartesDepuis(outil, brut, cartes) {
   }
   if (outil === "conditions_spot" && d.id) ajouter({ type: "lien", href: `/spots/${encodeURIComponent(d.id)}`, page: "spot", titre: d.nom });
   if (outil === "consulter_session" && d.session?.id) ajouter({ type: "lien", href: `/sessions/${encodeURIComponent(d.session.id)}`, page: "fiche", titre: d.session.spot_nom ?? null });
-  if (outil === "verifier_fiabilite" && typeof d.score_global === "number") cartes.push({ type: "fiabilite", score: d.score_global, verdict: d.verdict, incertitude: d.incertitude_points ?? null });
+  // Texte vérifié et résultat complet : Info ou intox les affiche tels quels (sans refaire l'analyse).
+  if (outil === "verifier_fiabilite" && typeof d.score_global === "number") {
+    const { mode, ...resultat } = d;
+    cartes.push({ type: "fiabilite", score: d.score_global, verdict: d.verdict, incertitude: d.incertitude_points ?? null,
+      texte: args.texte ?? null, resultat, mode: mode === "modèles locaux" ? "ia" : "dégradé" });
+  }
 }
 
 /** Sans modèle : l'assistant ne comprend pas la demande, il renvoie vers les pages qui font le travail sans IA. */

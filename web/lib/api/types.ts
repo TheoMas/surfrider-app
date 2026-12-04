@@ -181,7 +181,7 @@ export type MessageAgent = { role: "utilisateur" | "assistant"; texte: string };
 export type CarteAgent =
   | { type: "session"; fiche: NouvelleSession; spot_nom: string | null; ville: string | null; relances: string[] }
   | { type: "lien"; href: string; page: string; titre?: string | null }
-  | { type: "fiabilite"; score: number; verdict: string; incertitude: number | null };
+  | { type: "fiabilite"; score: number; verdict: string; incertitude: number | null; texte?: string | null; resultat?: NonNullable<Fiabilite["fiabilite"]>; mode?: string };
 export type ReponseAgent = {
   reponse: string;
   cartes: CarteAgent[];

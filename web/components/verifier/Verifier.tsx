@@ -2,7 +2,7 @@
 // Info ou intox : un texte → score de fiabilité sur 100, verdict, critères notés sur 10 (avec citations),
 // marge d'incertitude (écart entre deux modèles qui notent chacun de leur côté). POST /api/ia/fiabilite.
 // N'enregistre rien. C'est une aide à la lecture critique, pas un verdict sur la vérité.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api/navigateur";
 import type { Fiabilite } from "@/lib/api/types";
 import { ErreurIa, lireErreur, useAttente } from "./ErreurIa";
@@ -14,6 +14,9 @@ const EXEMPLES = (seed as { exemples: Exemple[] }).exemples.map(({ id, titre, te
 
 type Resultat = NonNullable<Fiabilite["fiabilite"]>;
 
+/** Même clé que components/bulle/PanneauAssistant : texte et résultat venus de l'assistant du site. */
+const CLE_VERIFIER_ASSISTANT = "sf-verifier-assistant";
+
 export function Verifier() {
   const [texte, setTexte] = useState("");
   const [erreurChamp, setErreurChamp] = useState<string | null>(null);
@@ -23,6 +26,24 @@ export function Verifier() {
   const reste = useAttente(erreur?.jusqua ?? null);
   const ctrl = useRef<AbortController | null>(null);
   const resultatRef = useRef<HTMLDivElement>(null);
+
+  // Arrivée depuis la bulle : le texte vérifié et son résultat s'affichent tels quels, une fois.
+  useEffect(() => {
+    let venu: { texte?: string; resultat?: Resultat | null; mode?: string } | null = null;
+    try {
+      venu = JSON.parse(sessionStorage.getItem(CLE_VERIFIER_ASSISTANT) ?? "null");
+      sessionStorage.removeItem(CLE_VERIFIER_ASSISTANT);
+    } catch { /* navigation privée ou contenu illisible */ }
+    if (!venu?.texte) return;
+    const { texte: t, resultat: r, mode } = venu;
+    Promise.resolve().then(() => {
+      setTexte(t ?? "");
+      if (r) {
+        setResultat({ r, mode });
+        requestAnimationFrame(() => resultatRef.current?.focus());
+      }
+    });
+  }, []);
 
   async function verifier(t: string) {
     const propre = t.trim();

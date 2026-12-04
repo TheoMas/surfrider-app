@@ -17,6 +17,8 @@ import { useLangue, useT } from "@/lib/i18n/client";
 
 /** Fiche que la saisie reprend (« Modifier dans le formulaire »), le temps d'un changement de page. */
 export const CLE_FICHE_ASSISTANT = "sf-fiche-assistant";
+/** Texte vérifié et résultat, que la page Info ou intox affiche (« Le détail dans Info ou intox »). */
+export const CLE_VERIFIER_ASSISTANT = "sf-verifier-assistant";
 const CLE_CONVERSATION = "sf-assistant-conversation";
 
 type Tour = MessageAgent & { cartes?: CarteAgent[] };
@@ -171,7 +173,16 @@ function Carte({ carte, fermer }: { carte: CarteAgent; fermer: () => void }) {
       <div className="sf-carte">
         <p className="sf-caption uppercase text-texte-doux"><T k="bulle.fiabilite" /></p>
         <p><strong className="sf-h3 tabular-nums">{carte.score}/100</strong> · {carte.verdict}{carte.incertitude != null && <> · <T k="bulle.marge" v={{ n: carte.incertitude }} /></>}</p>
-        <Link href="/verifier" className="sf-small" onClick={fermer}><T k="bulle.fiabiliteDetail" /> →</Link>
+        <Link
+          href="/verifier"
+          className="sf-small"
+          onClick={() => {
+            try { sessionStorage.setItem(CLE_VERIFIER_ASSISTANT, JSON.stringify({ texte: carte.texte ?? "", resultat: carte.resultat ?? null, mode: carte.mode })); } catch { /* navigation privée */ }
+            fermer();
+          }}
+        >
+          <T k="bulle.fiabiliteDetail" /> →
+        </Link>
       </div>
     );
   }

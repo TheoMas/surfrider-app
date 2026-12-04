@@ -302,7 +302,7 @@ export function indicesSurface(text) {
   const emotion = dedoublonner([
     ...trouver(/!+/g),
     ...trouver(/(?<![\p{L}])\p{Lu}{4,}(?![\p{L}])/gu),
-    ...trouver(/(?<![\p{L}])(partagez|faites tourner|avant que (?:ce soit|ça soit) (?:censuré|supprimé)|censur\p{L}*|on vous (?:cache|ment)|(?:vous )?cachent|ils ne veulent pas que|réveillez-vous|choquant|incroyable|scandale|urgent|vérité cachée)(?![\p{L}])/giu),
+    ...trouver(/(?<![\p{L}])(partagez|faites tourner|avant que (?:ce soit|ça soit) (?:censuré|supprimé)|censur\p{L}*|on (?:vous|nous) (?:le |la |les )?(?:cache|ment)|(?:vous |nous )?(?:le |la |les )?cachent|ils ne veulent pas que|réveillez-vous|choquant|incroyable|scandale|urgent|vérité cachée)(?![\p{L}])/giu),
   ]);
   const absolus = trouver(/(?<![\p{L}\d])(toujours|jamais|tous|toutes|personne|100 ?%|aucun doute|à coup sûr|prouv[eé](?:e?s?)?)(?![\p{L}\d])/giu);
   const sources = trouver(/https?:\/\/\S+|(?<![\p{L}])(selon|d'après|source\s*:|étude|rapport de)(?![\p{L}])/giu);

@@ -13,6 +13,8 @@ test("fiabilité : indices de manipulation repérés, une seule fois chacun", ()
   assert.equal(e.filter((x) => x === "urgent").length, 1);
   assert.deepEqual(i.absolus.map((x) => x.toLowerCase()), ["toutes"]);
   assert.equal(indicesSurface("Selon l'ARS, 21 des 22 sites sont en qualité excellente.").emotion.length, 0);
+  const cache = indicesSurface("Toutes les plages sont polluées et on nous le cache, ils nous mentent.").emotion.map((x) => x.toLowerCase());
+  assert.ok(cache.includes("on nous le cache"), cache.join(" | "));
 });
 
 test("fiabilité sans modèle : rumeur notée plus bas qu'un texte sourcé et posé", () => {
