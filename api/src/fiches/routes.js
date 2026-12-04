@@ -1,13 +1,13 @@
 // Routes du domaine fiches :
 //   /api/fiches/…        données des sessions (SQLite, jamais de modèle) → fichesRouter, dans fiches.js
 //   POST /api/ia/rapport { du?|depuis?, au?, spots?, format? } → rapport Surfrider depuis les fiches vérifiées
-//                        (JSON, ou Markdown si format "md") : jeton admin
+//                        (JSON, ou Markdown si format "md") : rôle équipe ou admin
 import express from "express";
 import { z } from "zod";
 import { genererRapport, rapportMarkdown } from "./rapport.js";
 import { erreurs } from "./fiches.js";
 import { garderRapport } from "../documents/rapports.js";
-import { requireAdmin, publicFiche, annulable } from "../commun/guard.js";
+import { exigerRole, publicFiche, annulable } from "../commun/guard.js";
 
 export { fichesRouter } from "./fiches.js";
 
@@ -29,7 +29,7 @@ const RapportInput = z.object({
 /** Rapport Surfrider : chiffres calculés sur les fiches vérifiées, rédaction par le modèle (ou par gabarit). Monté sous /api/ia. */
 export function rapportRouter({ db, limite }) {
   const r = express.Router();
-  r.post("/rapport", requireAdmin, limite, async (req, res) => {
+  r.post("/rapport", exigerRole("equipe"), limite, async (req, res) => {
     const v = RapportInput.safeParse(req.body && typeof req.body === "object" ? req.body : {});
     if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
     const inconnus = (v.data.spots ?? []).filter((id) => !db.spotExiste(id));

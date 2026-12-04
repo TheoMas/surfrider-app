@@ -8,18 +8,23 @@
 //   GET  /sessions?appareil=<id>       « mes sessions » : en-tête X-Appareil égal à l'id demandé
 //   GET  /sessions/:id                 une fiche
 //   POST /sessions                     créer une fiche (zod strict), idempotente par client_uuid ;
-//                                      « verifiee » seulement depuis le site (voir statutDeLaFiche)
+//                                      « verifiee » seulement depuis le site (voir statutDeLaFiche) ;
+//                                      compte_id renseigné si le cookie de session est valide (jamais curl ni MCP)
+//   DELETE /sessions/:id               supprimer SA fiche (symptômes compris) : cookie du compte propriétaire,
+//                                      ou X-Appareil de l'appareil créateur
 //   POST /sessions/:id/symptomes       symptômes (RGPD art. 9) : X-Appareil du créateur + consentement
-//   POST /sessions/:id/verifier        relecture par l'équipe : la fiche passe à « verifiee » (jeton admin)
+//   POST /sessions/:id/verifier        relecture : la fiche passe à « verifiee » (rôle admin)
 //   GET  /stats                        agrégats du tableau de bord (fiches de démo à part)
-//   GET  /export.csv                   export Surfrider, symptômes inclus, sans fiches de démo : jeton admin
-//   GET  /admin/ping                   204 si le jeton admin est bon (écran de connexion de /admin)
+//   GET  /export.csv                   export Surfrider, symptômes inclus, sans fiches de démo (rôle admin)
+// (GET /admin/ping a disparu : /api/compte/moi donne le compte et son rôle.)
 import fs from "node:fs";
 import express from "express";
 import { z } from "zod";
 import { ACTIVITES, PRODUITS, toMin } from "../surf/surf-heuristiques.js";
 import { toCSV } from "../commun/db.js";
-import { guard, requireAdmin, jetonValide, isPublic, estTerminal } from "../commun/guard.js";
+import { guard, exigerRole, origineDuSite, jetonValide, isPublic, estTerminal, originesWeb } from "../commun/guard.js";
+
+export { originesWeb }; // déplacée dans guard.js (anti-CSRF des comptes) ; gardée ici pour les anciens imports
 
 // Messages d'erreur de zod en français, pour toutes les validations de l'API (web, curl, MCP).
 z.config(z.locales.fr());
@@ -80,12 +85,6 @@ export const SymptomesInput = z.object({
     .transform((v) => (v === true ? "oui" : typeof v === "string" && v ? v : null)),
 }).strict().transform(({ otite, ...s }) => ({ ...s, orl: s.orl || otite === true }));
 
-/** Origines du site web (SURF_WEB_URL ; plus http://localhost:3000 hors production). */
-export function originesWeb() {
-  const site = (process.env.SURF_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
-  return isPublic() ? [site] : [site, "http://localhost:3000"];
-}
-
 /**
  * Statut d'une fiche reçue en JSON. « verifiee » seulement si le navigateur atteste un envoi depuis le site :
  * Sec-Fetch-Site « same-origin » ET Origin égale à l'adresse du site. Hors production, « same-site » est
@@ -145,18 +144,27 @@ export function fichesRouter(db, limits, { enregistrer = guard(limits.fiches) } 
     if (!v.success) return res.status(400).json({ error: "Fiche invalide.", details: erreurs(v.error) });
     if (!db.spotExiste(v.data.spot_id)) return res.status(400).json({ error: "Spot inconnu.", spots: db.listSpots().map((s) => s.id) });
     const { source, ...fiche } = completerDuree(v.data);
-    const { session, cree } = db.createSession(fiche, { source, statut: statutDeLaFiche(req) });
+    // Compte du créateur : seulement pour un navigateur connecté (cookie), jamais pour un jeton ou curl.
+    const compte_id = req.authPar === "cookie" ? req.compte.id : null;
+    const { session, cree } = db.createSession(fiche, { source, statut: statutDeLaFiche(req), compte_id });
     res.status(cree ? 201 : 200).json(session);
   });
 
+  // Supprimer sa fiche : le compte propriétaire (cookie) ou l'appareil créateur (X-Appareil). Symptômes compris.
+  r.delete("/sessions/:id", origineDuSite, (req, res) => {
+    if (!db.getSession(req.params.id)) return res.status(404).json({ error: "Fiche introuvable." });
+    const compteId = req.authPar === "cookie" ? req.compte.id : null;
+    if (!db.estProprietaire(req.params.id, { compteId, appareil: req.get("x-appareil") }))
+      return res.status(403).json({ error: "Seul l'auteur de la fiche peut la supprimer.", code: "pas_proprietaire" });
+    db.supprimerSession(req.params.id);
+    res.status(204).end();
+  });
+
   // Relecture par l'équipe (/admin) : une fiche « non_verifiee » devient « verifiee ». Idempotent.
-  r.post("/sessions/:id/verifier", requireAdmin, (req, res) => {
+  r.post("/sessions/:id/verifier", exigerRole("admin"), (req, res) => {
     const s = db.verifierSession(req.params.id);
     return s ? res.json(s) : res.status(404).json({ error: "Fiche introuvable." });
   });
-
-  // L'écran de connexion de /admin vérifie le jeton sans rien lire ni écrire.
-  r.get("/admin/ping", requireAdmin, (req, res) => res.status(204).end());
 
   r.post("/sessions/:id/symptomes", enregistrer, (req, res) => {
     if (!db.getSession(req.params.id)) return res.status(404).json({ error: "Fiche introuvable." });
@@ -170,7 +178,7 @@ export function fichesRouter(db, limits, { enregistrer = guard(limits.fiches) } 
 
   r.get("/stats", (req, res) => res.json(db.stats()));
 
-  r.get("/export.csv", requireAdmin, (req, res) => {
+  r.get("/export.csv", exigerRole("admin"), (req, res) => {
     const rows = db.exportRows({ inclureNonVerifiees: req.query.inclure === "non_verifiees" });
     res.attachment(`surfrider-sessions-${new Date().toISOString().slice(0, 10)}.csv`);
     res.type("text/csv; charset=utf-8").send("﻿" + toCSV(rows)); // BOM : accents corrects dans Excel

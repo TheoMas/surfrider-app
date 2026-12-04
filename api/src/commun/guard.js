@@ -1,12 +1,13 @@
 // Protection du site public : chaque requête coûteuse fait travailler les GPU de l'équipe,
 // donc on limite par IP (débit + requêtes simultanées), on plafonne le total d'analyses en cours,
-// on réserve les routes d'administration et on masque les adresses internes des machines.
+// on réserve les routes d'équipe et d'administration par rôle (comptes : identifier, exigerRole)
+// et on masque les adresses internes des machines.
 import { timingSafeEqual } from "node:crypto";
 import { masquerMachines } from "./llm.js"; // import circulaire sans risque : utilisé seulement à l'appel
 
 const env = process.env;
 /**
- * Mode public : jeton admin exigé, adresses internes masquées, /api/ia/reset fermé.
+ * Mode public : rôles exigés (exigerRole), adresses internes masquées.
  * Forcé dès que NODE_ENV=production (réglé par le Containerfile) : un oubli dans le .env ne peut rien ouvrir.
  */
 export const isPublic = () => env.SURF_PUBLIC === "1" || env.NODE_ENV === "production";
@@ -46,13 +47,19 @@ export function corsOrigin(origin) {
 }
 
 /**
- * En-têtes communs à toutes les réponses (montés en premier par server.js) : CORS de développement,
- * Vary, nosniff, aucun cache ; réponse directe aux requêtes OPTIONS.
+ * En-têtes communs à toutes les réponses (montés en premier par server.js) : CORS de développement
+ * (avec le cookie de session : Allow-Credentials), Vary, nosniff, aucun cache ; réponse directe aux OPTIONS.
  */
 export function entetesCommunes(req, res, next) {
   // CORS : rien en production (même origine via NPM), localhost:3000 seulement en développement.
   const origin = corsOrigin(req.get("origin"));
-  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil, X-Surf-Admin", "Access-Control-Expose-Headers": "X-Rapport-Id, Retry-After" });
+  if (origin) res.set({
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Appareil, Authorization, X-Surf-Admin",
+    "Access-Control-Expose-Headers": "X-Rapport-Id, Retry-After",
+  });
   // Sur toutes les réponses, web comme curl : la même adresse sert du texte ou du HTML selon le User-Agent,
   // aucun cache (navigateur, NPM) ne doit servir l'un à la place de l'autre.
   res.vary("User-Agent");
@@ -205,18 +212,92 @@ export function limitsFromEnv() {
       global: 50,
     },
     light: { name: "requêtes", rate: parseRate(env.SURF_RATE_LIGHT, "120/1m"), perIp: 20, global: 500 },
+    // Comptes : connexion (et tout ce qui vérifie un mot de passe), inscription. Comptés à chaque essai.
+    connexion: { name: "connexion", rate: parseRate(env.SURF_RATE_CONNEXION, "10/15m"), perIp: 3, global: 100 },
+    inscription: { name: "inscription", rate: parseRate(env.SURF_RATE_INSCRIPTION, "5/1h"), perIp: 2, global: 50 },
   };
 }
 
-/**
- * Routes d'administration (/api/ia/reset, export CSV) : en public, seulement avec le jeton SURF_ADMIN_TOKEN
- * (en-tête « X-Surf-Admin »). En local (ni SURF_PUBLIC ni NODE_ENV=production), ouvertes.
- * On ne se fie pas à l'IP : un proxy mal réglé ferait passer tout le monde pour 127.0.0.1.
- */
-export function requireAdmin(req, res, next) {
-  if (!isPublic()) return next();
-  return jetonValide(env.SURF_ADMIN_TOKEN, req.get("x-surf-admin")) ? next() : res.status(403).json({ error: "Réservé à l'équipe." });
+// ───────────── Comptes : qui fait la requête, et a-t-il le droit ? ─────────────
+
+/** Origines du site web (SURF_WEB_URL ; plus http://localhost:3000 hors production). */
+export function originesWeb() {
+  const site = (env.SURF_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
+  return isPublic() ? [site] : [site, "http://localhost:3000"];
 }
+
+const ecriture = (req) => !["GET", "HEAD", "OPTIONS"].includes(req.method);
+/** Écriture envoyée par une page d'un autre site (Origin présente et différente du site) ? */
+export const origineEtrangere = (req) => ecriture(req) && Boolean(req.get("origin")) && !originesWeb().includes(req.get("origin"));
+
+/**
+ * Anti-CSRF des écritures de comptes : refus si l'en-tête Origin est présent et n'est pas le site.
+ * Sans Origin (curl, script, rendu serveur de Next), l'écriture passe : il faut de toute façon s'authentifier.
+ */
+export function origineDuSite(req, res, next) {
+  if (origineEtrangere(req)) return res.status(403).json({ error: "Requête refusée : elle ne vient pas du site.", code: "origine_refusee" });
+  next();
+}
+
+/**
+ * Middleware « identifier » (monté par server.js sur toutes les routes, terminal compris) : pose req.compte
+ * ({ id, pseudo, role, cree_le }) et req.authPar (« cookie » | « jeton » | « maitre »), ou rien si anonyme.
+ * Essaie dans cet ordre, le premier valide l'emporte :
+ *   1. cookie surf_session (navigateur) ; durée glissante prolongée au plus une fois par heure (nouveau cookie) ;
+ *      ignoré pour une écriture venue d'un autre site (anti-CSRF) ;
+ *   2. Authorization: Bearer <jeton personnel> (équipe, admin : curl) ;
+ *   3. X-Surf-Admin: <jeton maître> (SURF_ADMIN_TOKEN, scripts) : compte admin synthétique (COMPTE_MAITRE).
+ * comptes : le magasin de comptes/comptes.js (lireSession, parJetonPersonnel), poserCookie : idem.
+ */
+export function identifier(comptes, { poserCookie, lireCookie, compteMaitre }) {
+  return (req, res, next) => {
+    const cookie = lireCookie(req.get("cookie"));
+    if (cookie && !origineEtrangere(req)) {
+      const s = comptes.lireSession(cookie);
+      if (s) {
+        req.compte = s.compte;
+        req.authPar = "cookie";
+        req.sessionConnexion = s.jetonHash;
+        if (s.prolongerMs) poserCookie(res, cookie, s.prolongerMs);
+        return next();
+      }
+    }
+    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(req.get("authorization") || "")?.[1];
+    if (bearer) {
+      const c = comptes.parJetonPersonnel(bearer);
+      if (c) { req.compte = c; req.authPar = "jeton"; return next(); }
+    }
+    if (jetonValide(env.SURF_ADMIN_TOKEN, req.get("x-surf-admin"))) {
+      req.compte = compteMaitre;
+      req.authPar = "maitre";
+    }
+    next();
+  };
+}
+
+const RANG = { surfeur: 1, equipe: 2, admin: 3 };
+/** Le compte de la requête a-t-il au moins ce rôle ? */
+export const aLeRole = (req, role) => Boolean(req.compte) && (RANG[req.compte.role] ?? 0) >= RANG[role];
+
+/**
+ * Garde par rôle (« equipe » ou « admin »), après identifier. Refus :
+ *   401 { error, code: "connexion_requise" } si anonyme ; 403 { error, code: "role_insuffisant" } sinon.
+ * HORS MODE PUBLIC (ni SURF_PUBLIC=1 ni NODE_ENV=production), TOUT PASSE, comme avant les comptes : c'est le
+ * réglage des tests et du développement local (npm start), jamais celui de la production (forcé par NODE_ENV).
+ */
+export function exigerRole(role) {
+  return (req, res, next) => {
+    if (!isPublic() || aLeRole(req, role)) return next();
+    if (!req.compte) return refusAcces(req, res, 401, "connexion_requise", "Connectez-vous avec un compte de l'équipe pour continuer.");
+    return refusAcces(req, res, 403, "role_insuffisant", role === "admin" ? "Réservé aux administrateurs." : "Réservé à l'équipe.");
+  };
+}
+
+const refusAcces = (req, res, status, code, error) =>
+  req.ecranTexte ? res.status(status).type("text/plain; charset=utf-8").send(`\n  ${error}\n\n`) : res.status(status).json({ error, code });
+
+/** Ancien nom, gardé comme simple alias : routes d'administration (export CSV, vérifier une fiche, reset IA). */
+export const requireAdmin = exigerRole("admin");
 
 // ───────────── Masquage des adresses internes (IP Tailscale, URL des machines) ─────────────
 

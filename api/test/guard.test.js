@@ -29,7 +29,8 @@ after(() => { server.close(); server.closeAllConnections(); fake.close(); });
 const post = (path, body, { ip, headers = {}, signal } = {}) =>
   fetch(base + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(ip && { "X-Forwarded-For": ip }), ...headers },
+    // Analyses réservées à l'équipe : le jeton maître par défaut ({ "X-Surf-Admin": "" } pour un anonyme).
+    headers: { "Content-Type": "application/json", "X-Surf-Admin": "jeton-de-test", ...(ip && { "X-Forwarded-For": ip }), ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
     signal,
   });
@@ -118,9 +119,9 @@ test("une machine en panne : les messages d'erreur publics ne la nomment pas", a
   await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "jeton-de-test" } });
 });
 
-test("/api/ia/reset : 403 sans jeton, 200 avec le bon jeton", async () => {
-  assert.equal((await post("/api/ia/reset", {})).status, 403);
-  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "mauvais-jeton" } })).status, 403);
+test("/api/ia/reset : 401 sans jeton (ou avec un faux), 200 avec le bon jeton", async () => {
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "" } })).status, 401);
+  assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "mauvais-jeton" } })).status, 401);
   assert.equal((await post("/api/ia/reset", {}, { headers: { "X-Surf-Admin": "jeton-de-test" } })).status, 200);
 });
 

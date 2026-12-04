@@ -1,19 +1,21 @@
 // Serveur HTTP de l'API Surfrider (surf-api) : montage seul, chaque domaine apporte ses routes.
+//   qui ?                         commun/guard.js identifier : cookie, jeton personnel ou jeton maître → req.compte
 //   écrans texte de curl          terminal/terminal.js (avant tout le reste)
-//   /docagent                     page HTML de démo de DocAgent (public/)
 //   /mcp                          serveur MCP HTTP (jeton bearer) → mcp/mcp-http.js
+//   /api/compte/…, /api/admin/…   comptes, sessions de connexion, rôles → comptes/routes.js
 //   /api/fiches/…                 données des sessions (SQLite), jamais de modèle → fiches/fiches.js
 //   /api/ia/…                     tout ce qui passe par un modèle :
 //     /analyze /verifier /reports/:id/export /knowledge   DocAgent → documents/routes.js
 //     /fiabilite (Info ou intox), /chat (assistant), /status, /reset   → documents/routes.js
 //     /surf/session                récit → brouillon de fiche → surf/routes.js
 //     /rapport                     rapport Surfrider → fiches/routes.js
-// Un navigateur sur / est renvoyé (302) vers /docagent/ tant que le site Next ne prend pas la racine.
+// Le site (pages, /docagent → /admin/documents) est servi par Next : un navigateur qui arrive ici sur une
+// autre adresse reçoit un 404 JSON court.
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aiStatus, warmUp, startHealthMonitor } from "./commun/llm.js";
-import { guard, limitsFromEnv, isPublic, trustProxy, entetesCommunes } from "./commun/guard.js";
+import { guard, limitsFromEnv, isPublic, trustProxy, entetesCommunes, identifier } from "./commun/guard.js";
 import { openDb } from "./commun/db.js";
 import { KnowledgeBase } from "./documents/rag.js";
 import { documentsRouter, fiabiliteRouter, assistantRouter, statutRouter, creerAnalyseur } from "./documents/routes.js";
@@ -23,6 +25,8 @@ import { surfRouter } from "./surf/routes.js";
 import { demarrerConditions } from "./surf/meteo.js";
 import { terminalRouter, estTerminal, horsTerminal } from "./terminal/terminal.js";
 import { mcpHandler } from "./mcp/mcp-http.js";
+import { creerComptes, poserCookie, lireCookie, COMPTE_MAITRE } from "./comptes/comptes.js";
+import { compteRouter, adminComptesRouter } from "./comptes/routes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -34,6 +38,9 @@ if (process.env.SURF_DEMO !== "0") {
   const demo = chargerSessionsDemo(db, process.env.SURF_DEMO_FILE || path.join(root, "seed", "sessions-demo.json"));
   if (demo.inserees && process.env.SURF_QUIET !== "1") console.log(`Fiches de démo : ${demo.inserees} ajoutée(s)`);
 }
+export const comptes = creerComptes(db);
+// Compte admin initial (SURF_ADMIN_PSEUDO + SURF_ADMIN_PASSWORD) : sans mot de passe, refus de démarrer en production.
+comptes.assurerAdminInitial();
 
 export const app = express();
 // Derrière NPM : l'IP du visiteur vient de X-Forwarded-For. « 1 » (un seul proxy) doit arriver en nombre.
@@ -42,6 +49,7 @@ app.disable("x-powered-by");
 app.use(entetesCommunes);
 app.use(express.json({ limit: "256kb" }));
 app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-form-urlencoded"] }));
+app.use(identifier(comptes, { poserCookie, lireCookie, compteMaitre: COMPTE_MAITRE })); // req.compte, pour tout le monde
 
 // ── Limites partagées entre les domaines ──
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
@@ -54,16 +62,18 @@ const fiabiliser = surGpu("vérification de fiabilité");
 const rapporter = surGpu("rapport");
 const discuter = surGpu("assistant");
 const remplir = guard(limits.surf); // récit → fiche (web et MCP)
+const limiteConnexion = guard(limits.connexion); // SURF_RATE_CONNEXION : connexion, changement de mot de passe, suppression
+const limiteInscription = guard(limits.inscription); // SURF_RATE_INSCRIPTION
 
 // ── Montage ──
-app.use(terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse, analyser: creerAnalyseur(kb) })); // AVANT la page de démo
-app.get("/", (req, res) => res.redirect(302, "/docagent/"));
-app.use("/docagent", express.static(path.join(root, "public"), { cacheControl: false }));
+app.use(terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse, analyser: creerAnalyseur(kb) })); // avant tout le reste
 
 // MCP HTTP : jeton bearer, puis la même limite générale que l'API (curl et /mcp sont hors de /api).
 app.all("/mcp", limiteGenerale, mcpHandler({ db, kb, limites: { enregistrer, surf: remplir, fiabilite: fiabiliser } }));
 
 app.use("/api", limiteGenerale);
+app.use("/api/compte", compteRouter({ comptes, limiteConnexion, limiteInscription }));
+app.use("/api/admin", adminComptesRouter({ comptes }));
 app.use("/api/fiches", fichesRouter(db, limits, { enregistrer }));
 app.use("/api/ia", statutRouter({ kb }));
 app.use("/api/ia", documentsRouter({ kb, limiteAnalyse }));
@@ -72,6 +82,8 @@ app.use("/api/ia", fiabiliteRouter({ limite: fiabiliser }));
 app.use("/api/ia", rapportRouter({ db, limite: rapporter }));
 app.use("/api/ia", assistantRouter({ limite: discuter }));
 app.use("/api", (req, res) => res.status(404).json({ error: "Route inconnue." }));
+// Hors /api (navigateur sur /, ancienne page /docagent…) : le site est servi par Next, pas ici.
+app.use((req, res) => res.status(404).json({ error: "Rien ici : c'est l'API de Surfrider App." }));
 
 // Une erreur imprévue ne doit jamais faire tomber le serveur pendant la démo.
 process.on("unhandledRejection", (e) => console.error("[surf-api] promesse rejetée non gérée :", e));
