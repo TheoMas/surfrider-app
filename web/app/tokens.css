@@ -1,11 +1,8 @@
 /*
  * Surfrider App · tokens et coquille commune. SOURCE UNIQUE.
  *
- * Ce fichier est servi tel quel des deux côtés :
- *   - web/app/tokens.css, importé par web/app/globals.css (Next + Tailwind) ;
- *   - api/public/tokens.css, chargé par la page /docagent. COPIE IDENTIQUE : modifiez web/app/tokens.css
- *     puis recopiez-le (cp web/app/tokens.css api/public/tokens.css).
- * Pur CSS, sans Tailwind ni chemin relatif : il doit marcher dans les deux contextes.
+ * Importé par web/app/globals.css (Next + Tailwind). Pur CSS, sans Tailwind ni chemin relatif.
+ * (L'ancienne copie api/public/tokens.css a disparu avec la page /docagent, devenue /admin/documents.)
  *
  * Design system « Surfrider Foundation Europe » (référence interne, non officielle : relevé sur surfrider.eu le
  * 2026-12-03). Deux bleus de base, le corail seulement au survol ou en accent chaud ; formes douces inspirées de
@@ -64,8 +61,7 @@
   --sf-shadow-pop: 2px 8px 23px 3px rgb(0 0 0 / 0.2);
 
   /* ───────────── Polices ─────────────
-     Web : next/font définit --font-bebas et --font-montserrat. /docagent : @font-face auto-hébergées
-     (api/public/fonts) sous les noms « Bebas Neue » et « Montserrat ». Graisses : 400 et 700. */
+     next/font définit --font-bebas et --font-montserrat (servies avec l'appli). Graisses : 400 et 700. */
   --sf-font-display: var(--font-bebas, "Bebas Neue"), "Bebas Neue", "Arial Narrow", Impact, sans-serif;
   --sf-font-body: var(--font-montserrat, "Montserrat"), "Montserrat", system-ui, Arial, sans-serif;
   --sf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
