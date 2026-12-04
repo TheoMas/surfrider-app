@@ -144,10 +144,12 @@ test("statistiques : agrégats seulement, sans donnée individuelle", async () =
 
 // ───────────────────────── Sécurité (checklist du plan) ─────────────────────────
 
-test("sans jeton, l'export CSV et /api/ia/reset sont refusés (mode public actif)", async () => {
-  assert.equal((await req("/api/fiches/export.csv")).status, 403);
-  assert.equal((await req("/api/fiches/export.csv", { headers: { "X-Surf-Admin": "faux" } })).status, 403);
-  assert.equal((await req("/api/ia/reset", { method: "POST", body: {} })).status, 403);
+test("sans jeton, l'export CSV et /api/ia/reset sont refusés (mode public actif) : 401 connexion_requise", async () => {
+  const r = await req("/api/fiches/export.csv");
+  assert.equal(r.status, 401);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ["code", "error"]);
+  assert.equal((await req("/api/fiches/export.csv", { headers: { "X-Surf-Admin": "faux" } })).status, 401);
+  assert.equal((await req("/api/ia/reset", { method: "POST", body: {} })).status, 401);
 });
 
 test("jetonValide : un jeton attendu vide ne valide jamais rien", () => {
@@ -233,12 +235,13 @@ test("curl / renvoie l'accueil en texte (et non la page de démo HTML), en moins
   assert.doesNotMatch(plain.body, /\x1b\[/);
 });
 
-test("un navigateur sur / va vers /docagent/ (302) ; curl et wget sur /api reçoivent du JSON (healthcheck)", async () => {
-  const racine = await new Promise((ok) => http.get(`${base}/`, { headers: { "User-Agent": "Mozilla/5.0", "X-Forwarded-For": ip() } }, (res) => { res.resume(); ok(res); }));
-  assert.equal(racine.statusCode, 302);
-  assert.equal(racine.headers.location, "/docagent/");
-  const nav = await brut("/docagent/", { "User-Agent": "Mozilla/5.0", Accept: "text/html" });
-  assert.match(nav.type, /text\/html/);
+test("un navigateur sur / (ou sur l'ancienne page /docagent) reçoit un 404 JSON court ; curl et wget sur /api reçoivent du JSON (healthcheck)", async () => {
+  for (const p of ["/", "/docagent/", "/docagent/docagent-widget.js"]) {
+    const r = await brut(p, { "User-Agent": "Mozilla/5.0", Accept: "text/html" });
+    assert.equal(r.status, 404, p);
+    assert.match(r.type, /application\/json/);
+    assert.ok(r.body.length < 120 && JSON.parse(r.body).error, p);
+  }
   for (const ua of ["curl/8.5.0", "Wget/1.21.4"]) {
     const r = await brut("/api/fiches/spots", { "User-Agent": ua });
     assert.equal(r.status, 200);
@@ -278,12 +281,12 @@ test("statutDeLaFiche hors production : localhost:3000 admis, same-site aussi", 
   } finally { process.env.SURF_PUBLIC = save; }
 });
 
-test("POST /sessions/:id/verifier : jeton admin, passe la fiche à « verifiee » et renvoie la fiche publique", async () => {
+test("POST /sessions/:id/verifier : rôle admin (jeton maître ici), passe la fiche à « verifiee » et renvoie la fiche publique", async () => {
   const s = await (await req("/api/fiches/sessions", { method: "POST", body: fiche(), navigateur: false })).json();
   assert.equal(s.statut, "non_verifiee");
   const url = `/api/fiches/sessions/${s.id}/verifier`;
-  assert.equal((await req(url, { method: "POST", navigateur: false })).status, 403);
-  assert.equal((await req(url, { method: "POST", headers: { "X-Surf-Admin": "faux" } })).status, 403);
+  assert.equal((await req(url, { method: "POST", navigateur: false })).status, 401);
+  assert.equal((await req(url, { method: "POST", headers: { "X-Surf-Admin": "faux" } })).status, 401);
   const r = await req(url, { method: "POST", headers: { "X-Surf-Admin": ADMIN } });
   assert.equal(r.status, 200);
   const v = await r.json();
@@ -293,11 +296,8 @@ test("POST /sessions/:id/verifier : jeton admin, passe la fiche à « verifiee �
   assert.equal((await req("/api/fiches/sessions/00000000-0000-0000-0000-000000000000/verifier", { method: "POST", headers: { "X-Surf-Admin": ADMIN } })).status, 404);
 });
 
-test("GET /admin/ping : 204 avec le jeton admin, 403 sinon", async () => {
-  assert.equal((await req("/api/fiches/admin/ping")).status, 403);
-  assert.equal((await req("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": "faux" } })).status, 403);
-  const r = await req("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": ADMIN } });
-  assert.equal(r.status, 204);
+test("GET /admin/ping a disparu (remplacé par /api/compte/moi)", async () => {
+  assert.equal((await req("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": ADMIN } })).status, 404);
 });
 
 test("symptômes : clés finales (orl, gastro, irritation, conjonctivite, autre), « otite » toujours acceptée", async () => {

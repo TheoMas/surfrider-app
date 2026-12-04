@@ -177,7 +177,8 @@ function commandes(ctx) {
 
 /** Commande curl -d complète (lignes à copier ; la continuation \ marche sous Linux et macOS). */
 const commandeSession = ({ site }, spot) => [`curl ${site}/sessions \\`, `  -d "spot=${spot}&duree=90&eau=trouble&dechets=oui"`];
-const commandeVerifier = ({ site }) => ["curl -F fichier=@rapport.pdf \\", `  ${site}/verifier`];
+// Même forme que la page /admin/documents du site : en-tête Authorization: Bearer, champ « fichier », /verifier.
+const commandeVerifier = ({ site }) => ['curl -H "Authorization: Bearer <jeton>" \\', "  -F fichier=@rapport.pdf \\", `  ${site}/verifier`];
 
 function enregistrer(ctx, spot = ctx.ex?.spot ?? "anglet-les-cavaliers", { detail = false } = {}) {
   const { c } = ctx;
@@ -192,9 +193,10 @@ function enregistrer(ctx, spot = ctx.ex?.spot ?? "anglet-les-cavaliers", { detai
 
 function verifier(ctx) {
   const { c } = ctx;
-  return cadre(ctx, "Vérifier un document avec l'IA", [
+  return cadre(ctx, "Vérifier un document avec l'IA (réservé à l'équipe)", [
     ...commandeVerifier(ctx).map((l) => c("cyan", l)),
     "",
+    c("dim", "<jeton> : jeton personnel, à créer depuis votre compte sur le site."),
     c("dim", "Formats : .txt, .md, .pdf, .docx · 10 Mo au plus · rien n'est conservé."),
     c("dim", "Les agents (analyste, cohérence, fiabilité…) rendent leur verdict ici,"),
     c("dim", "en texte sur 80 colonnes. Comptez de quelques secondes à une minute."),
@@ -214,11 +216,11 @@ function windows(ctx) {
 
 const VAGUE_ACCUEIL = VAGUE;
 
-/** Adresses des autres faces : le site web, la vérification de documents (/docagent) et le MCP. */
+/** Adresses des autres faces : le site web et le MCP. */
 function adresses({ c, site }) {
-  const une = `  ${c("dim", "Web :")} ${c("cyan", site)} ${c("dim", "·")} ${c("cyan", "/docagent")} ${c("dim", "· MCP :")} ${c("cyan", "/mcp")}`;
+  const une = `  ${c("dim", "Web :")} ${c("cyan", site)} ${c("dim", "· MCP :")} ${c("cyan", "/mcp")}`;
   if (largeur(une) <= LARGEUR) return [une];
-  return [`  ${c("dim", "Site web, /docagent (vérifier un document) et /mcp (assistant IA) :")}`, c("cyan", site)];
+  return [`  ${c("dim", "Site web, et /mcp (assistant IA) à la même adresse :")}`, c("cyan", site)];
 }
 
 export function accueil(ctx, nom) {
@@ -542,7 +544,7 @@ export function ecranVerdict(ctx, report) {
   const runs = Object.values(report.runs ?? {});
   if (runs.some((x) => x.mode !== "ia"))
     out.push(c("jaune", "  Mode dégradé : des agents ont tourné sans modèle, avec des règles simples."));
-  out.push(c("dim", "  Verdict indicatif, à recouper. Détail des agents sur le site :"), c("cyan", `  ${ctx.site}/docagent/`), "");
+  out.push(c("dim", "  Verdict indicatif, à recouper. Détail des agents sur le site :"), c("cyan", `  ${ctx.site}/admin/documents`), "");
   return out.join("\n");
 }
 

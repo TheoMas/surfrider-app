@@ -1,4 +1,6 @@
-// Routes de DocAgent (vérification de documents par agents d'IA), montées sous /api/ia par server.js :
+// Routes de DocAgent (vérification de documents par agents d'IA), montées sous /api/ia par server.js.
+// Toutes réservées à l'équipe (rôle equipe ou admin, garde par route : un garde sur le routeur entier
+// bloquerait aussi /fiabilite, /chat… qui passent par le même préfixe /api/ia) :
 //   POST /analyze            { text, agents? } → flux SSE (progression des agents en direct)
 //   POST /analyze?format=md  corps texte brut  → rapport Markdown (?format=json : JSON)
 //   POST /verifier           multipart « fichier » (.txt .md .pdf .docx, 10 Mo) → même flux que analyze
@@ -7,7 +9,7 @@
 // Et les autres usages des agents, chacun dans son routeur (gardes différentes) :
 //   POST /fiabilite          { text } → Info ou intox : score, critères, incertitude
 //   POST /chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
-//   GET  /status · POST /reset (jeton admin)
+//   GET  /status (public) · POST /reset (rôle admin)
 import express from "express";
 import { runPipeline, DEFAULT_AGENTS, ROLES } from "./orchestrator.js";
 import { lireDocument, DocumentRefuse } from "./documents.js";
@@ -16,7 +18,7 @@ import { chatDocument, ChatInput } from "./assistant.js";
 import { garderRapport, lireRapport } from "./rapports.js";
 import { rapportMarkdown } from "../fiches/rapport.js";
 import { aiStatus, installedModels, resetAI, probeAll } from "../commun/llm.js";
-import { requireAdmin, publicStatus, publicReport, publicEvent, publicFiche, publicModels, annulable } from "../commun/guard.js";
+import { exigerRole, publicStatus, publicReport, publicEvent, publicFiche, publicModels, annulable } from "../commun/guard.js";
 import { erreurs } from "../fiches/fiches.js";
 
 export const MAX_CHARS = 60_000;
@@ -31,10 +33,11 @@ export const creerAnalyseur = (kb) => async (texte, { onEvent, signal } = {}) =>
 /** Vérification de documents : analyse (texte ou fichier), export des rapports, base de connaissances. */
 export function documentsRouter({ kb, limiteAnalyse }) {
   const r = express.Router();
+  const equipe = exigerRole("equipe"); // avant la limite : un refus ne consomme pas le quota d'analyses
 
-  r.get("/knowledge", (req, res) => res.json(kb.search(String(req.query.q || ""), 5)));
+  r.get("/knowledge", equipe, (req, res) => res.json(kb.search(String(req.query.q || ""), 5)));
 
-  r.post("/analyze", limiteAnalyse, (req, res) => {
+  r.post("/analyze", equipe, limiteAnalyse, (req, res) => {
     const text = typeof req.body === "string" ? req.body : req.body?.text;
     if (!text || !text.trim()) return res.status(400).json({ error: "Champ « text » vide." });
     if (text.length > MAX_CHARS) return res.status(413).json({ error: `Document trop long (max ${MAX_CHARS} caractères).` });
@@ -44,7 +47,7 @@ export function documentsRouter({ kb, limiteAnalyse }) {
 
   // Document .txt, .md, .pdf ou .docx (glisser-déposer du site) : texte extrait en mémoire, puis le même
   // pipeline et la même réponse que /analyze. Le premier événement du flux donne le texte extrait.
-  r.post("/verifier", limiteAnalyse, async (req, res) => {
+  r.post("/verifier", equipe, limiteAnalyse, async (req, res) => {
     let doc;
     try {
       doc = await lireDocument(req, { maxCaracteres: MAX_CHARS });
@@ -55,7 +58,7 @@ export function documentsRouter({ kb, limiteAnalyse }) {
     return repondreAnalyse(req, res, doc.texte, { agents: DEFAULT_AGENTS, kb, document: doc });
   });
 
-  r.get("/reports/:id/export", (req, res) => {
+  r.get("/reports/:id/export", equipe, (req, res) => {
     const rapport = lireRapport(req.params.id);
     if (!rapport) return res.status(404).json({ error: "Rapport introuvable." });
     const md = req.query.format === "md";
@@ -130,7 +133,7 @@ export function statutRouter({ kb }) {
   r.get("/status", async (req, res) =>
     res.json({ ai: publicStatus(aiStatus()), installedModels: publicModels(await installedModels()), agents: DEFAULT_AGENTS, roles: ROLES, knowledgeChunks: kb.chunks.length })
   );
-  r.post("/reset", requireAdmin, async (req, res) => {
+  r.post("/reset", exigerRole("admin"), async (req, res) => {
     resetAI();
     await probeAll();
     res.json(publicStatus(aiStatus()));

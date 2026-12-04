@@ -10,7 +10,7 @@ import express from "express";
 import { z } from "zod";
 import { ACTIVITES } from "../surf/surf-heuristiques.js";
 import { SessionInput, erreurs, PSEUDO } from "../fiches/fiches.js";
-import { isPublic, estTerminal } from "../commun/guard.js";
+import { isPublic, estTerminal, aLeRole } from "../commun/guard.js";
 import * as E from "./ecrans.js";
 import { lireDocument, DocumentRefuse } from "../documents/documents.js";
 
@@ -184,10 +184,17 @@ export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse,
     if (!res.destroyed) res.end(`\n  ${c.c("gras", "Surfrider App")} ${c.c("dim", "· curl /aide pour la suite")}\n\n`);
   });
 
-  // Vérification d'un document : curl -F fichier=@rapport.pdf …/verifier. Progression des agents au fil
-  // de l'eau, puis le verdict. Le fichier reste en mémoire ; même pipeline et même limite que le site.
+  // Vérification d'un document : curl -F fichier=@rapport.pdf -H "Authorization: Bearer <jeton>" …/verifier.
+  // Réservée à l'équipe (jeton personnel, ou jeton maître X-Surf-Admin) ; hors mode public, tout passe.
+  // Progression des agents au fil de l'eau, puis le verdict. Le fichier reste en mémoire ; même pipeline et
+  // même limite que le site.
   r.get("/verifier", (req, res) => envoyer(res, E.aideVerifier(ctx(req))));
-  if (limiteAnalyse && analyser) r.post("/verifier", limiteAnalyse, async (req, res) => {
+  const equipe = (req, res, next) => {
+    if (!isPublic() || aLeRole(req, "equipe")) return next();
+    const c = ctx(req);
+    envoyer(res, E.erreur(c, "Réservé à l'équipe : créez un jeton personnel depuis votre compte sur le site.", [], E.aideVerifier(c).split("\n")), req.compte ? 403 : 401);
+  };
+  if (limiteAnalyse && analyser) r.post("/verifier", equipe, limiteAnalyse, async (req, res) => {
     const c = ctx(req);
     let doc;
     try {

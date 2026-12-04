@@ -140,7 +140,7 @@ export function openDb(file = process.env.SURF_DB || path.join(here, "..", "..",
     },
 
     /** Corps de createSession, à appeler dans une transaction déjà ouverte. */
-    creerDansTransaction(input, { source, statut, cree_le = null, avecConditions = true }) {
+    creerDansTransaction(input, { source, statut, cree_le = null, avecConditions = true, compte_id = null }) {
       if (input.client_uuid) {
         const prev = db.prepare("SELECT id FROM sessions WHERE client_uuid = ?").get(input.client_uuid);
         if (prev) return { session: api.getSession(prev.id), cree: false };
@@ -148,13 +148,13 @@ export function openDb(file = process.env.SURF_DB || path.join(here, "..", "..",
       const id = randomUUID();
       const cond = avecConditions ? db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?").get(input.spot_id) : null;
       const f = input.frequentation ?? {};
-      db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
+      db.prepare(`INSERT INTO sessions (id, client_uuid, appareil_id, compte_id, pseudo, spot_id, date, heure_debut, heure_fin, duree_min,
           discipline, baigneurs, pratiquants, bateaux_peche, bateaux_loisir, bateaux_voile, produits, pollution, commentaire,
           conditions, source, statut, cree_le)
-        VALUES ($id, $client_uuid, $appareil_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
+        VALUES ($id, $client_uuid, $appareil_id, $compte_id, $pseudo, $spot_id, $date, $heure_debut, $heure_fin, $duree_min,
           $discipline, $baigneurs, $pratiquants, $bateaux_peche, $bateaux_loisir, $bateaux_voile, $produits, $pollution, $commentaire,
           $conditions, $source, $statut, COALESCE($cree_le, datetime('now')))`).run({
-        id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, pseudo: input.pseudo ?? null,
+        id, client_uuid: input.client_uuid ?? null, appareil_id: input.appareil_id ?? null, compte_id, pseudo: input.pseudo ?? null,
         spot_id: input.spot_id, date: input.date, heure_debut: input.heure_debut ?? null, heure_fin: input.heure_fin ?? null,
         duree_min: input.duree_min ?? null, discipline: input.discipline ?? null,
         baigneurs: f.baigneurs ?? null, pratiquants: f.pratiquants ?? null, bateaux_peche: f.bateaux_peche ?? null,
@@ -172,6 +172,25 @@ export function openDb(file = process.env.SURF_DB || path.join(here, "..", "..",
       if (!r?.appareil_id || !appareil) return false;
       const a = Buffer.from(r.appareil_id), b = Buffer.from(String(appareil));
       return a.length === b.length && timingSafeEqual(a, b);
+    },
+
+    /**
+     * Le demandeur est-il propriétaire de la fiche ? Par son compte (cookie de session) ou par l'appareil qui
+     * l'a créée (en-tête X-Appareil, comparaison en temps constant). Les fiches de démo n'ont ni l'un ni l'autre.
+     */
+    estProprietaire(sessionId, { compteId, appareil } = {}) {
+      const r = db.prepare("SELECT compte_id FROM sessions WHERE id = ?").get(String(sessionId ?? ""));
+      if (!r) return false;
+      if (compteId && r.compte_id === compteId) return true;
+      return api.estCreateur(sessionId, appareil);
+    },
+
+    /** Supprime une fiche et ses symptômes (supprimés explicitement, sans compter sur la cascade). */
+    supprimerSession(id) {
+      return tx(() => {
+        db.prepare("DELETE FROM symptomes WHERE session_id = ?").run(String(id));
+        return db.prepare("DELETE FROM sessions WHERE id = ?").run(String(id)).changes > 0;
+      });
     },
 
     /** Relecture par l'équipe : la fiche passe à « verifiee ». Renvoie la fiche publique, ou null. */
@@ -311,6 +330,8 @@ export function openDb(file = process.env.SURF_DB || path.join(here, "..", "..",
  *   1. CHECK de sessions.source sans 'demo' : reconstruction de la table (procédure SQLite : clés étrangères
  *      coupées, nouvelle table, copie, échange des noms, index recréés, contrôle des clés), en une transaction.
  *   2. Colonne symptomes.conjonctivite absente : ajoutée (0 par défaut).
+ *   3. Colonne sessions.compte_id absente : ajoutée (NULL partout), avec son index.
+ * Les tables comptes et sessions_connexion sont créées par schema.sql (IF NOT EXISTS), avant migrer().
  */
 export function migrer(db) {
   const def = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get()?.sql ?? "";
@@ -340,8 +361,12 @@ export function migrer(db) {
     }
   }
   // Comptes : la fiche garde le compte de son créateur (NULL pour toutes les fiches d'avant les comptes).
+  // SQLite accepte une clé étrangère dans ADD COLUMN si la valeur par défaut est NULL : la base de prod (sans la
+  // colonne) la reçoit sans reconstruction. Une base de développement créée par le lot 1 (colonne déjà là, sans
+  // clé étrangère) n'est pas reconstruite pour si peu : le code (comptes/comptes.js) détache ou supprime
+  // lui-même les fiches d'un compte supprimé, il ne compte jamais sur la clé étrangère.
   const colsSessions = db.prepare("PRAGMA table_info(sessions)").all().map((c) => c.name);
-  if (!colsSessions.includes("compte_id")) db.exec("ALTER TABLE sessions ADD COLUMN compte_id TEXT");
+  if (!colsSessions.includes("compte_id")) db.exec("ALTER TABLE sessions ADD COLUMN compte_id TEXT REFERENCES comptes(id) ON DELETE SET NULL");
   db.exec("CREATE INDEX IF NOT EXISTS sessions_compte ON sessions (compte_id)");
   const colsSymptomes = db.prepare("PRAGMA table_info(symptomes)").all().map((c) => c.name);
   if (colsSymptomes.length && !colsSymptomes.includes("conjonctivite"))

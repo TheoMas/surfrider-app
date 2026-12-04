@@ -50,7 +50,11 @@ test("fiabilite : score, verdict, critères et incertitude, exportable avec son 
   assert.ok(Array.isArray(j.fiabilite.incertitudes));
   assert.equal(j.run.mode, "dégradé");
   assert.ok(!JSON.stringify(j).includes("hosts"), "pas d'adresse de machine en public");
-  const exp = await fetch(`${base}/api/ia/reports/${j.id}/export?format=json`, { headers: { "X-Forwarded-For": ip() } });
+  // L'export des rapports est réservé à l'équipe (contrat des comptes, section 2).
+  const anonyme = await fetch(`${base}/api/ia/reports/${j.id}/export?format=json`, { headers: { "X-Forwarded-For": ip() } });
+  assert.equal(anonyme.status, 401);
+  assert.equal((await anonyme.json()).code, "connexion_requise");
+  const exp = await fetch(`${base}/api/ia/reports/${j.id}/export?format=json`, { headers: { "X-Forwarded-For": ip(), ...ADMIN } });
   assert.equal(exp.status, 200);
   assert.ok((await exp.json()).frugalite);
 });
@@ -98,7 +102,7 @@ test("rapport : chiffres des fiches vérifiées seulement, sans symptôme ni tex
   assert.ok(!/SECRET|otite|appareil/.test(brut), "ni symptôme, ni commentaire, ni identifiant d'appareil");
 
   const cavaliers = await (await post("/api/ia/rapport", { spots: ["anglet-les-cavaliers"] })).json();
-  const md = await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=md`, { headers: { "X-Forwarded-For": ip() } });
+  const md = await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=md`, { headers: { "X-Forwarded-For": ip(), ...ADMIN } });
   assert.equal(md.status, 200);
   assert.match(md.headers.get("content-type"), /text\/markdown/);
   assert.match(md.headers.get("content-disposition"), /attachment/);
@@ -106,7 +110,7 @@ test("rapport : chiffres des fiches vérifiées seulement, sans symptôme ni tex
   assert.match(texte, /^# /);
   assert.match(texte, /\| Les Cavaliers \| Anglet \| 2 \|/);
   assert.ok(texte.includes(cavaliers.resume), "l'export est le rapport affiché, pas un nouveau");
-  const js = await (await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=json`, { headers: { "X-Forwarded-For": ip() } })).json();
+  const js = await (await fetch(`${base}/api/ia/reports/${cavaliers.id}/export?format=json`, { headers: { "X-Forwarded-For": ip(), ...ADMIN } })).json();
   assert.equal(js.id, cavaliers.id);
 });
 
@@ -119,17 +123,19 @@ test("rapport : l'appel exact du tableau de bord /admin (depuis = mois, format m
   assert.match(texte, /^# Rapport Surfrider du 2026-11-01/);
   assert.match(texte, /\| Les Cavaliers \| Anglet \| 2 \|/, "les 2 fiches vérifiées de novembre");
   const id = r.headers.get("x-rapport-id");
-  const exp = await fetch(`${base}/api/ia/reports/${id}/export?format=md`, { headers: { "X-Forwarded-For": ip() } });
+  const exp = await fetch(`${base}/api/ia/reports/${id}/export?format=md`, { headers: { "X-Forwarded-For": ip(), ...ADMIN } });
   assert.equal(await exp.text(), texte, "le même rapport reste exportable");
   assert.equal((await post("/api/ia/rapport", { depuis: "novembre" })).status, 400);
   assert.equal((await post("/api/ia/rapport", { du: "2026-11-01", depuis: "2026-10" })).status, 400, "contradiction");
   assert.equal((await post("/api/ia/rapport", { format: "pdf" })).status, 400);
 });
 
-test("rapport : réservé à l'équipe (jeton X-Surf-Admin)", async () => {
-  assert.equal((await post("/api/ia/rapport", {}, { admin: false })).status, 403);
+test("rapport : réservé à l'équipe (401 anonyme ; un faux jeton maître = anonyme)", async () => {
+  const anonyme = await post("/api/ia/rapport", {}, { admin: false });
+  assert.equal(anonyme.status, 401);
+  assert.equal((await anonyme.json()).code, "connexion_requise");
   const faux = await fetch(`${base}/api/ia/rapport`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip(), "X-Surf-Admin": "faux" }, body: "{}" });
-  assert.equal(faux.status, 403);
+  assert.equal(faux.status, 401);
 });
 
 test("rapport : les fiches de démonstration n'y entrent jamais", async () => {

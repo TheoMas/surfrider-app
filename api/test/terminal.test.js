@@ -4,7 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-let server, base, db, E, meteo;
+let server, base, db, E, meteo, JETON;
 const APPAREIL = "appareil_secret_terminal_0123456789";
 const CLIENT_UUID = "3b241101-e2bb-4255-8caf-4136c566a962";
 const SITE = "https://surfrider-app.nirox-server.com";
@@ -24,6 +24,10 @@ before(async () => {
   db = mod.db;
   E = await import("../src/terminal/ecrans.js");
   meteo = await import("../src/surf/meteo.js");
+  // Compte d'équipe et son jeton personnel : curl -F …/verifier exige Authorization: Bearer <jeton>.
+  const { hacherMotDePasseSync } = await import("../src/comptes/secrets.js");
+  const equipe = mod.comptes.creer({ pseudo: "equipe-terminal", ...hacherMotDePasseSync("mot-de-passe-equipe"), role: "equipe" });
+  JETON = mod.comptes.creerJetonPersonnel(equipe.id);
   // Une fiche du web, avec appareil et client_uuid (qui ne doivent jamais s'afficher) et un pseudo piégé.
   db.createSession({
     spot_id: "anglet-les-cavaliers", date: "2026-11-28", heure_debut: "09:00", heure_fin: "10:30", duree_min: 90,
@@ -431,11 +435,12 @@ async function docxMinimal(texte) {
 const TEXTE = "Le budget est fixé à 1200 euros. Plus loin, le budget de 1500 euros doit encore être validé. Une étude prouve que 100% des plages seront propres.";
 
 /** Envoi multipart (comme curl -F fichier=@…). */
-async function envoyerFichier(chemin, nom, contenu, { ua = "curl/8.5.0", champ = "fichier", from = ip() } = {}) {
+async function envoyerFichier(chemin, nom, contenu, { ua = "curl/8.5.0", champ = "fichier", from = ip(), jeton = JETON } = {}) {
   const fd = new FormData();
   fd.append(champ, new Blob([contenu]), nom);
   const t0 = Date.now();
-  const r = await vraiFetch(base + chemin, { method: "POST", body: fd, headers: { "User-Agent": ua, "X-Forwarded-For": from } });
+  const auth = jeton ? { Authorization: `Bearer ${jeton}` } : {}; // réservé à l'équipe : jeton personnel
+  const r = await vraiFetch(base + chemin, { method: "POST", body: fd, headers: { "User-Agent": ua, "X-Forwarded-For": from, ...auth } });
   return { status: r.status, type: r.headers.get("content-type"), headers: r.headers, body: await r.text(), ms: Date.now() - t0 };
 }
 
@@ -478,7 +483,7 @@ test("curl -F : type vérifié par extension ET signature, taille, champ, et GET
   assert.equal(vide.status, 400);
   const usage = await curl("/verifier?plain");
   verifierEcran(usage);
-  assert.match(usage.body, /curl -F fichier=@rapport\.pdf/);
+  assert.ok(usage.body.includes('curl -H "Authorization: Bearer <jeton>" \\') && usage.body.includes("-F fichier=@rapport.pdf \\"));
 });
 
 test("curl -F : limite d'analyses par IP (DOCAGENT_RATE_ANALYZE), refus en texte", async () => {
@@ -510,33 +515,26 @@ test("web : /api/ia/verifier extrait le texte et renvoie le même flux que /anal
   assert.match(JSON.parse(refus.body).error, /Format/);
 });
 
-// ───────────────────────── Page /docagent ─────────────────────────
-
-test("/docagent/ : page, widget et polices auto-hébergées servis, sans nom de machine ni police Google", async () => {
-  for (const [p, type] of [["/docagent/", /text\/html/], ["/docagent/docagent-widget.js", /javascript/], ["/docagent/fonts/montserrat-latin-400-normal.woff2", /font\/woff2/]]) {
-    const r = await curl(p, { ua: "Mozilla/5.0" });
-    assert.equal(r.status, 200, p);
-    assert.match(r.type, type, p);
-    assert.equal(r.headers["cache-control"], "no-store");
+test("curl -F sans jeton personnel : refus en texte (401), message de l'équipe, 80 colonnes ; mauvais jeton = anonyme", async () => {
+  for (const jeton of [null, "surf_" + "x".repeat(43), "pas-un-jeton"]) {
+    const r = await envoyerFichier("/verifier?plain", "rapport.txt", Buffer.from(TEXTE), { jeton });
+    assert.equal(r.status, 401, String(jeton));
+    assert.match(r.type, /^text\/plain/);
+    assert.ok(r.body.includes("Réservé à l'équipe : créez un jeton personnel depuis votre compte sur le site."));
+    assert.ok(r.body.includes('-H "Authorization: Bearer <jeton>"'), "l'aide montre la bonne commande");
+    assert.deepEqual(tropLongues(r.body), []);
+    assert.doesNotMatch(r.body, /Vérification de/, "aucune analyse lancée");
   }
-  const page = (await curl("/docagent/", { ua: "Mozilla/5.0" })).body;
-  const widget = (await curl("/docagent/docagent-widget.js", { ua: "Mozilla/5.0" })).body;
-  for (const t of [page, widget]) {
-    assert.doesNotMatch(t, /terminator|fonts\.googleapis/i); // les noms affichés viennent de l'API, déjà réduits à des rôles
-    assert.doesNotMatch(t, /[—–]/, "pas de tiret long");
-  }
-  assert.match(page, /id="fichier"[^>]*accept="\.txt,\.md,\.pdf,\.docx/);
-  assert.match(page, /data-theme/);
-  assert.match(widget, /analyzeFile/);
-  // Mesures par agent et données d'avant : tokens générés et lus, débit, modèle (par son rôle), confidentialité.
-  for (const m of ["tokens générés", "tok/s", "Exécuté par", "données envoyées hors de la machine", "Notes indépendantes de", "Détecté par"])
-    assert.ok(widget.includes(m), m);
-  assert.match(page, /id="cout"/);
-  assert.match(page, /class="mesures"/);
-  // Bouton de thème : icône seule, nom accessible et état.
-  assert.match(page, /id="theme"[^>]*aria-pressed="false"[^>]*aria-label="Thème sombre"/);
-  assert.match(page, /<svg class="sf-lune"[^>]*aria-hidden="true"/);
-  assert.match(page, /<svg class="sf-soleil"[^>]*aria-hidden="true"/);
+  // Le jeton maître (scripts) passe aussi.
+  const fd = new FormData();
+  fd.append("fichier", new Blob([Buffer.from(TEXTE)]), "a.txt");
+  const maitre = await vraiFetch(`${base}/verifier?plain`, { method: "POST", body: fd, headers: { "User-Agent": "curl/8.5.0", "X-Forwarded-For": ip(), "X-Surf-Admin": "a" } });
+  assert.equal(maitre.status, 200);
+  await maitre.text();
+  // Côté web, la même route JSON répond 401 connexion_requise.
+  const web = await envoyerFichier("/api/ia/verifier", "a.md", Buffer.from(TEXTE), { ua: "Mozilla/5.0", jeton: null });
+  assert.equal(web.status, 401);
+  assert.equal(JSON.parse(web.body).code, "connexion_requise");
 });
 
 test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F, Windows, ?plain", async () => {
@@ -546,7 +544,8 @@ test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F,
     verifierEcran(r);
     for (const attendu of [`curl ${SITE}/spots`, `curl ${SITE}/spots/anglet-les-cavaliers`, `curl ${SITE}/sessions`,
       `curl ${SITE}/sessions/${id}`, `curl ${SITE}/stats`, `curl ${SITE}/vague`, `curl ${SITE}/sessions \\`,
-      '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "curl -F fichier=@rapport.pdf \\", `${SITE}/verifier`,
+      '-d "spot=anglet-les-cavaliers&duree=90&eau=trouble&dechets=oui"', "-F fichier=@rapport.pdf \\",
+      'curl -H "Authorization: Bearer <jeton>" \\', "réservé à l'équipe", "jeton personnel", `${SITE}/verifier`,
       "curl.exe", "?plain"])
       assert.ok(r.body.includes(attendu), `${p} devrait contenir « ${attendu} »`);
   }
@@ -559,7 +558,7 @@ test("accueil et aide curl : commandes complètes avec la vraie adresse, -d, -F,
 /** Lignes d'un cadre coupées par l'ellipse (texte trop long pour 80 colonnes). */
 const coupees = (t) => t.split("\n").map((l) => E.sansAnsi(l)).filter((l) => /… │$/.test(l));
 
-test("/ et /aide : aucun texte coupé, vouvoiement, adresses du web, de /docagent et du MCP, /sessions/<id> mis en avant", async () => {
+test("/ et /aide : aucun texte coupé, vouvoiement, adresses du web et du MCP, /sessions/<id> mis en avant", async () => {
   for (const p of ["/", "/aide", "/?plain", "/aide?plain"]) {
     const r = await curl(p);
     verifierEcran(r);
@@ -569,7 +568,8 @@ test("/ et /aide : aucun texte coupé, vouvoiement, adresses du web, de /docagen
   }
   const accueil = (await curl("/?plain")).body;
   assert.match(accueil, /Surfrider App/);
-  assert.ok(accueil.includes(SITE) && accueil.includes("/docagent") && accueil.includes("/mcp"));
+  assert.ok(accueil.includes(SITE) && accueil.includes("/mcp"));
+  assert.ok(!accueil.includes("/docagent"), "l'ancienne page n'est plus annoncée");
   assert.match(accueil, /curl https?:\/\/\S+\/sessions\/[0-9a-f]{8}/);
 });
 

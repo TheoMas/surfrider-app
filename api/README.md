@@ -1,8 +1,7 @@
 # API de Surfrider App (surf-api)
 
 L'API (`api/`, container `surf-api`) est le service unique derrière Surfrider App : elle stocke les fiches
-de session, sert l'API, la version terminal (curl), la page « Vérifier un document » (`/docagent`) et le
-serveur MCP, et orchestre les agents d'IA. **DocAgent** désigne la vérification de documents par ces
+de session et les comptes, sert l'API, la version terminal (curl) et le serveur MCP, et orchestre les agents d'IA. **DocAgent** désigne la vérification de documents par ces
 agents (`src/documents/`), née du défi **DocAgent** (Quicky Prime) de la Nuit de l'Info 2026 ; l'API sert aussi
 **Info ou intox ?**, **IA qu'à demander** (MCP), **curl-moi ça** et **Copilote responsable** (mode sans IA).
 
@@ -30,7 +29,7 @@ Texte ─► Analyste ─┬─► Correcteur ─► Synthèse                  
                    └─► Fiabilité (avis 1) ──────────────────────────────┼─► Fiabilité (avis 2)
                          │      moyenne + incertitude = demi-écart entre les deux avis
                          ▼
-          Rapport ─► page /docagent · widget <doc-agent> · export Markdown / JSON · MCP · curl
+          Rapport ─► page /admin/documents (Next) · export Markdown / JSON · MCP · curl
 ```
 
 | Agent | Rôle |
@@ -88,10 +87,10 @@ npm start               # port 3000 par défaut ; PORT=3001 à côté du site Ne
 | Fichier | Rôle |
 |---|---|
 | `src/server.js` | montage seul : en-têtes, limites partagées, routeurs de chaque domaine, erreurs |
-| `src/commun/guard.js` | limites par IP, places sur les modèles, jetons, `requireAdmin`, en-têtes communs, masquage des adresses |
+| `src/commun/guard.js` | limites par IP, places sur les modèles, jetons, `identifier` et `exigerRole` (rôles), anti-CSRF, en-têtes communs, masquage des adresses |
 | `src/commun/llm.js` | appel des modèles (Ollama ou llama.cpp), sortie JSON contrainte par schéma, files, bascule, sonde de santé |
 | `src/commun/db.js`, `src/commun/schema.sql` | base SQLite, migration idempotente, sérialiseur public unique |
-| `src/comptes/` | comptes, sessions de connexion, rôles (à venir) |
+| `src/comptes/` | comptes, sessions de connexion (cookie `surf_session`), jetons personnels, historique, compte admin initial (voir « Comptes et rôles ») |
 | `src/fiches/fiches.js`, `src/fiches/routes.js` | fiches de session (`/api/fiches`, validation zod stricte), route `/api/ia/rapport` |
 | `src/fiches/rapport.js` | rapport Surfrider |
 | `src/surf/surf.js`, `src/surf/surf-heuristiques.js`, `src/surf/routes.js` | récit → brouillon de fiche et relances (`/api/ia/surf/session`) |
@@ -109,16 +108,73 @@ npm start               # port 3000 par défaut ; PORT=3001 à côté du site Ne
 | `seed/spots.json` | les 22 spots, avec site officiel et qualité des eaux de baignade |
 | `seed/sessions-demo.json` | fiches de démonstration (badge « démo », hors export et rapport) |
 | `scripts/` | `doctor.js` (diagnostic), `rattacher-qualite.js` (qualité officielle des spots) |
-| `public/` | page `/docagent` et widget `<doc-agent>` |
+| `public/` | ancienne page `/docagent`, plus servie par l'API (remplacée par `/admin/documents` dans Next) |
 
-## Intégrer le widget
+## Comptes et rôles
 
-```html
-<script type="module" src="/docagent/docagent-widget.js"></script>
-<doc-agent target="#mon-champ"></doc-agent>
-```
+Trois rôles : **surfeur** (inscription libre), **équipe** et **admin** (créés par un admin). Le backend contrôle
+chaque appel ; le web n'affiche que ce que le rôle permet.
 
-Le widget émet `docagent:done` (détail = rapport complet) et peut réécrire le champ ciblé avec le texte corrigé.
+| Capacité | anonyme | surfeur | équipe | admin |
+|---|---|---|---|---|
+| Fiches (créer), spots, stats, curl `-d`, MCP, `/api/ia/fiabilite`, `/api/ia/chat`, `/api/ia/surf/session`, `/api/ia/status` | ✓ | ✓ | ✓ | ✓ |
+| Historique, suppression de ses fiches, ses symptômes | (appareil) | ✓ | ✓ | ✓ |
+| Vérification de documents : `/api/ia/analyze`, `/api/ia/verifier`, `/api/ia/reports/:id/export`, `/api/ia/knowledge`, curl `-F /verifier` | | | ✓ | ✓ |
+| Rapport `/api/ia/rapport` | | | ✓ | ✓ |
+| Export CSV, `POST /api/fiches/sessions/:id/verifier`, `/api/ia/reset`, `/api/admin/comptes*` | | | | ✓ |
+
+**Qui fait la requête** (`identifier`, monté sur toutes les routes), dans cet ordre : cookie `surf_session`
+(navigateur) ; `Authorization: Bearer <jeton personnel>` (équipe, admin : curl) ; `X-Surf-Admin: <jeton maître>`
+(`SURF_ADMIN_TOKEN`, scripts : admin synthétique `{ id: "jeton-maitre", pseudo: "jeton maître", role: "admin", cree_le: null }`).
+Refus de `exigerRole` : **401** `{ error, code: "connexion_requise" }` si anonyme (un jeton faux = anonyme),
+**403** `{ error, code: "role_insuffisant" }` sinon. **Hors mode public** (ni `SURF_PUBLIC=1` ni
+`NODE_ENV=production`), `exigerRole` laisse tout passer, comme avant les comptes : c'est le réglage des tests
+et de `npm start` en local, jamais celui de la production. Les routes `/api/compte/*` exigent toujours un compte.
+
+**Secrets** : mot de passe en `scrypt` (sel 16 octets, N=2^15, r=8, p=1), jetons de 32 octets aléatoires stockés
+en sha256. Cookie `HttpOnly; SameSite=Lax; Path=/` (+ `Secure` en production), durée glissante 30 jours
+(surfeur) ou 12 heures (équipe, admin), prolongée au plus une fois par heure. Pseudo : 3 à 30 caractères
+`[\p{L}\p{N}_.-]`, unique sans casse ; mot de passe de 10 à 200 caractères. Une connexion ratée répond toujours
+« Pseudo ou mot de passe incorrect. », en un temps comparable que le pseudo existe ou non.
+
+**Anti-CSRF** : une écriture dont l'en-tête `Origin` est présent et n'est pas le site (`SURF_WEB_URL`, plus
+`http://localhost:3000` hors production) est refusée sur les routes de compte (403 `origine_refusee`), et le
+cookie y est ignoré partout ailleurs (la fiche part anonyme).
+
+**Compte admin initial** : au démarrage, `SURF_ADMIN_PSEUDO` (défaut `admin-surfrider`) est créé avec
+`SURF_ADMIN_PASSWORD`, ou remis admin avec ce mot de passe s'il a changé (ses sessions sont alors fermées). Sans
+mot de passe : refus de démarrer en production, simple avertissement dans le journal ailleurs.
+
+| Route | Corps / en-tête | Réponse |
+|---|---|---|
+| `POST /api/compte/inscription` | `{ pseudo, mot_de_passe }` | 201 `{ compte }` + cookie ; 409 `pseudo_pris` |
+| `POST /api/compte/connexion` | `{ pseudo, mot_de_passe }` | 200 `{ compte }` + cookie ; 401 `identifiants_incorrects` |
+| `POST /api/compte/deconnexion` | | 204, cookie effacé |
+| `POST /api/compte/deconnexion-partout` | | 204, toutes les sessions du compte |
+| `GET /api/compte/moi` | | 200 `{ compte }` ; 401 `connexion_requise` |
+| `POST /api/compte/mot-de-passe` | `{ actuel, nouveau }` | 204, les autres sessions fermées ; 403 `mot_de_passe_incorrect` |
+| `DELETE /api/compte` | `{ mot_de_passe, fiches: "anonymiser" \| "supprimer" }` | 204 ; symptômes toujours supprimés ; 409 `dernier_admin` |
+| `GET /api/compte/rattachables` | `X-Appareil` | `{ nombre }` (fiches de l'appareil sans compte) |
+| `POST /api/compte/rattacher` | `X-Appareil` | `{ rattachees }` |
+| `GET /api/compte/historique` | | `{ fiches: [fiche publique + symptomes?], stats: { sessions, minutes, spots: [{ id, nom, sessions }], pollutions } }` |
+| `POST /api/compte/jeton` | (équipe, admin) | 201 `{ jeton, cree_le }`, montré une seule fois, remplace l'ancien |
+| `DELETE /api/compte/jeton` | | 204 |
+| `DELETE /api/fiches/sessions/:id` | cookie du propriétaire ou `X-Appareil` du créateur | 204 (symptômes compris) ; 403 `pas_proprietaire` |
+| `GET /api/admin/comptes` | (admin) | `{ comptes: [{ id, pseudo, role, cree_le, derniere_connexion, fiches }] }` |
+| `POST /api/admin/comptes` | `{ pseudo, mot_de_passe, role }` | 201 `{ compte }` |
+| `PATCH /api/admin/comptes/:id` | `{ role?, mot_de_passe? }` | 200 `{ compte }` ; nouveau mot de passe = sessions et jeton personnel révoqués |
+| `DELETE /api/admin/comptes/:id` | | 204, fiches anonymisées |
+
+`compte` = `{ id, pseudo, role, cree_le }` ; jamais de hash, de jeton (hors création) ni d'`appareil_id` dans une
+réponse. Erreurs : `{ error, code }` (`invalide` ajoute `details`). Une fiche créée par un navigateur connecté
+porte son `compte_id` (jamais exposé) ; curl `-d`, le jeton personnel et le MCP créent des fiches sans compte.
+`GET /api/fiches/admin/ping` a disparu : `/api/compte/moi` donne le rôle.
+
+curl (équipe) : `curl -H "Authorization: Bearer <jeton>" -F fichier=@rapport.pdf https://surfrider-app.nirox-server.com/verifier`.
+Sans jeton valide, l'écran texte répond (401) « Réservé à l'équipe : créez un jeton personnel depuis votre compte sur le site. »
+
+L'API ne sert plus de page : un navigateur sur `/` (ou `/docagent`) reçoit un 404 JSON ; le site, et la
+redirection de `/docagent` vers `/admin/documents`, sont dans Next.
 
 ## Configuration
 
@@ -139,6 +195,11 @@ Le widget émet `docagent:done` (détail = rapport complet) et peut réécrire l
 | `SURF_METEO` | `1` | `0` coupe la tâche Open-Meteo |
 | `SURF_CORS_ORIGINS` | `http://localhost:3000` hors production | origines autorisées ; aucune en production |
 | `SURF_MCP_TOKEN` | — | jeton du MCP HTTP en local (en production : secret podman) |
+| `SURF_ADMIN_PSEUDO` | `admin-surfrider` | pseudo du compte admin initial |
+| `SURF_ADMIN_PASSWORD` | — | mot de passe du compte admin initial (10 à 200 caractères ; en production : secret `surf_admin_password`, obligatoire) |
+| `SURF_RATE_CONNEXION` | `10/15m` | connexions (et changements de mot de passe, suppressions de compte) par IP |
+| `SURF_RATE_INSCRIPTION` | `5/1h` | inscriptions par IP |
+| `SURF_WEB_URL` | `https://surfrider-app.nirox-server.com` | origine du site : exemples curl, statut « vérifiée », anti-CSRF |
 | `PORT`, `HOST` | `3000` | écoute HTTP |
 
 Exemples complets : [.env.example](.env.example) (poste de développement) et
@@ -210,7 +271,10 @@ Tout est couvert par `test/chaos.test.js` (faux serveurs de modèles qu'on fait 
 | Analyse, fiabilité, rapport, assistant | 10 par 15 min et par IP pour chacun ; 1 analyse à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
 | MCP HTTP | jeton bearer ; préparation = remplissage par IA, confirmation = écriture de fiches | `surf_mcp_token` |
 | Lectures du rendu serveur de Next | exemptées des limites (GET seulement) | en-tête `X-Surf-Interne` = `surf_internal_token` |
-| Export CSV, `/api/ia/reset` | jeton `X-Surf-Admin` | `surf_admin_token` |
+| Vérification de documents, rapport | rôle équipe (cookie ou jeton personnel) | comptes |
+| Export CSV, vérifier une fiche, `/api/ia/reset`, comptes | rôle admin, ou jeton `X-Surf-Admin` | comptes, `surf_admin_token` |
+| Connexion, inscription | 10 par 15 min, 5 par heure, par IP | `SURF_RATE_CONNEXION`, `SURF_RATE_INSCRIPTION` |
+| Écritures de compte venues d'un autre site | refusées (`Origin`) | `SURF_WEB_URL` |
 | Jetons | un jeton attendu vide ne valide jamais rien | — |
 | CORS | aucun en production | `SURF_CORS_ORIGINS` |
 | Adresses des modèles | jamais dans une réponse publique | — |
