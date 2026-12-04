@@ -67,3 +67,13 @@
   .bg-navy, .bg-abyss { --sf-focus: var(--sf-sky); }
   .bg-blue { --sf-focus: var(--sf-white); }
 }
+
+/* ── Langue (fr/en) : <T> rend les deux textes, data-lang de <html> choisit celui qu'on voit ── */
+html[data-lang="en"] .sf-l-fr,
+html:not([data-lang="en"]) .sf-l-en {
+  display: none !important;
+}
+/* Bascules langue + thème, dans la case « bascule » de l'en-tête commun (tokens.css). */
+.sf-bascules { grid-area: bascule; display: flex; gap: 8px; }
+.sf-bascules .sf-bascule { grid-area: auto; }
+.sf-bascule--langue { width: auto; min-width: var(--sf-tap); padding-inline: 10px; }

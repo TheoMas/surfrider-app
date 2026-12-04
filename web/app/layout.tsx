@@ -5,6 +5,8 @@ import { IndicateurReseau } from "@/components/IndicateurReseau";
 import { EnTete } from "@/components/coquille/EnTete";
 import { PiedDePage } from "@/components/coquille/PiedDePage";
 import { SCRIPT_THEME } from "@/components/coquille/liens";
+import { SCRIPT_LANGUE } from "@/lib/i18n";
+import { T } from "@/components/i18n/T";
 import "./globals.css";
 
 // Deux familles seulement (design system Surfrider) : Bebas Neue 400 pour H1/H2, Montserrat 400 et 700 pour
@@ -32,11 +34,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Thème avant le premier rendu (pas de flash) : même clé et même script que /docagent. */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
+        {/* Langue (fr/en) avant le premier rendu, même principe que le thème. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_LANGUE }} />
       </head>
       <body className="flex min-h-full flex-col">
         {/* reloadOnOnline désactivé : un rechargement au retour du réseau effacerait une fiche en cours. */}
         <SerwistProvider swUrl="/sw.js" reloadOnOnline={false}>
-          <a href="#contenu" className="sf-evitement">Aller au contenu</a>
+          <a href="#contenu" className="sf-evitement"><T k="coquille.evitement" /></a>
           <EnTete />
           <IndicateurReseau />
           <main id="contenu" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>

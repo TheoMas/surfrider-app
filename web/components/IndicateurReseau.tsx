@@ -3,6 +3,7 @@
 // réseau revient (et au lancement de l'appli).
 import { useEffect, useState } from "react";
 import { enAttente, envoyerTout, surChangement } from "@/lib/file-envoi";
+import { T } from "@/components/i18n/T";
 
 export function IndicateurReseau() {
   const [enLigne, setEnLigne] = useState(true);
@@ -29,8 +30,8 @@ export function IndicateurReseau() {
   if (enLigne && attente === 0) return null;
   return (
     <p role="status" className="bg-navy px-s3 py-s2 text-center text-white sf-small">
-      {enLigne ? "En ligne" : "Hors ligne"}
-      {attente > 0 && ` · ${attente} fiche${attente > 1 ? "s" : ""} en attente, envoi dès que possible`}
+      <T k={enLigne ? "reseau.enLigne" : "reseau.horsLigne"} />
+      {attente > 0 && <T k={attente > 1 ? "reseau.attenteN" : "reseau.attente1"} v={{ n: attente }} />}
     </p>
   );
 }

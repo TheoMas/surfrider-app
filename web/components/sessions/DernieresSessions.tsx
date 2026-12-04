@@ -1,6 +1,7 @@
 import Link from "next/link";
 import * as serveur from "@/lib/api/serveur";
 import { CarteSession } from "./CarteSession";
+import { T } from "@/components/i18n/T";
 
 /**
  * Les 10 dernières fiches publiques (toutes origines : web, curl, MCP, démo), avec leurs badges. C'est ici
@@ -11,13 +12,13 @@ export async function DernieresSessions({ spot, avecSpot = true }: { spot?: stri
   try {
     sessions = await serveur.sessions({ spot, limit: 10 });
   } catch {
-    return <p role="alert" className="sf-small font-bold">Les dernières sessions sont momentanément indisponibles. Réessayez dans quelques instants.</p>;
+    return <p role="alert" className="sf-small font-bold"><T k="dern.indispo" /></p>;
   }
   if (sessions.length === 0)
     return (
       <p className="sf-texte">
-        Pas encore de session {spot ? "ici" : "enregistrée"}.{" "}
-        <Link href={spot ? `/session/nouvelle?spot=${spot}` : "/session/nouvelle"}>Racontez la vôtre.</Link>
+        <T k={spot ? "dern.videIci" : "dern.vide"} />{" "}
+        <Link href={spot ? `/session/nouvelle?spot=${spot}` : "/session/nouvelle"}><T k="dern.racontez" /></Link>
       </p>
     );
   return (

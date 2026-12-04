@@ -8,9 +8,10 @@ import { useEffect, useState } from "react";
 import { api, ErreurApi } from "@/lib/api/navigateur";
 import { identifiantAppareil } from "@/lib/appareil";
 import { SYMPTOMES } from "@/lib/format";
+import { T } from "@/components/i18n/T";
+import { useT } from "@/lib/i18n/client";
 
 const CASES = SYMPTOMES.filter((s) => s.cle !== "autre");
-const AUTRE = SYMPTOMES.find((s) => s.cle === "autre")?.libelle ?? "Autre";
 
 /** Section complète, affichée seulement si la fiche a été envoyée depuis cet appareil. */
 export function SectionSymptomes({ sessionId }: { sessionId: string }) {
@@ -26,11 +27,8 @@ export function SectionSymptomes({ sessionId }: { sessionId: string }) {
   if (!mienne) return null;
   return (
     <section aria-labelledby="symptomes" className="space-y-s3 border-t border-bordure pt-s5">
-      <h2 id="symptomes" className="sf-h3">Un souci de santé après la session ?</h2>
-      <p className="sf-small text-texte-doux">
-        Otites, troubles digestifs et irritations de la peau sont les maux les plus déclarés par les surfeurs.
-        Les signaler aide Surfrider à relier qualité de l&apos;eau et santé.
-      </p>
+      <h2 id="symptomes" className="sf-h3"><T k="sympt.titre" /></h2>
+      <p className="sf-small text-texte-doux"><T k="sympt.intro" /></p>
       <FormSymptomes sessionId={sessionId} />
     </section>
   );
@@ -41,6 +39,7 @@ export function FormSymptomes({ sessionId }: { sessionId: string }) {
   const [autre, setAutre] = useState("");
   const [consentement, setConsentement] = useState(false);
   const [etat, setEtat] = useState<"saisie" | "envoi" | "ok" | { erreur: string }>("saisie");
+  const t = useT();
 
   async function envoyer(e: React.FormEvent) {
     e.preventDefault();
@@ -49,38 +48,33 @@ export function FormSymptomes({ sessionId }: { sessionId: string }) {
       await api.declarerSymptomes(sessionId, identifiantAppareil(), { ...choix, autre: autre.trim() || null });
       setEtat("ok");
     } catch (err) {
-      setEtat({ erreur: err instanceof ErreurApi && err.status === 403 ? "Seul le téléphone qui a envoyé cette fiche peut y déclarer des symptômes." : (err as Error).message });
+      setEtat({ erreur: err instanceof ErreurApi && err.status === 403 ? t("sympt.pasMienne") : (err as Error).message });
     }
   }
 
-  if (etat === "ok") return <p role="status" className="sf-texte">Merci. Vos symptômes sont enregistrés à part, et ne seront jamais affichés publiquement.</p>;
+  if (etat === "ok") return <p role="status" className="sf-texte"><T k="sympt.merci" /></p>;
 
   const rien = !Object.values(choix).some(Boolean) && !autre.trim();
   return (
     <form onSubmit={envoyer} className="space-y-s3">
       <fieldset className="space-y-s2">
-        <legend className="sf-small mb-s2">Ressenti après la session (facultatif) :</legend>
+        <legend className="sf-small mb-s2"><T k="sympt.ressenti" /></legend>
         {CASES.map((c) => (
           <label key={c.cle} className="flex min-h-11 items-center gap-s2">
             <input type="checkbox" className="size-5 accent-[var(--sf-blue)]" checked={!!choix[c.cle]} onChange={(e) => setChoix({ ...choix, [c.cle]: e.target.checked })} />
-            {c.libelle}
+            <T k={`symptome.${c.cle}` as "symptome.autre"} />
           </label>
         ))}
-        <label htmlFor="autre-symptome" className="sf-small block">{AUTRE}</label>
+        <label htmlFor="autre-symptome" className="sf-small block"><T k="symptome.autre" /></label>
         <input id="autre-symptome" maxLength={200} value={autre} onChange={(e) => setAutre(e.target.value)} className="min-h-11 w-full rounded-btn border-2 border-bordure px-s2" />
       </fieldset>
       <label className="flex items-start gap-s2 rounded-btn bg-mist p-s3 sf-small">
         <input type="checkbox" required className="mt-1 size-5 shrink-0 accent-[var(--sf-blue)]" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} />
-        <span>
-          J&apos;accepte que ces informations de santé soient enregistrées par l&apos;équipe de Surfrider App (projet étudiant,
-          sans lien officiel avec Surfrider Foundation Europe) pour étudier le lien entre qualité de l&apos;eau et santé
-          des pratiquants. Elles ne sont jamais affichées publiquement et sont supprimées à la
-          fin de l&apos;évaluation du projet.
-        </span>
+        <span><T k="sympt.consentement" /></span>
       </label>
       {typeof etat === "object" && <p role="alert" className="sf-small font-bold text-erreur">{etat.erreur}</p>}
       <button type="submit" disabled={!consentement || rien || etat === "envoi"} className="sf-btn sf-btn--a11y">
-        {etat === "envoi" ? "Envoi…" : "Déclarer"}
+        <T k={etat === "envoi" ? "sympt.envoi" : "sympt.declarer"} />
       </button>
     </form>
   );

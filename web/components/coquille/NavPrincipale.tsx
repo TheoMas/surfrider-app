@@ -2,6 +2,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAVIGATION } from "./liens";
+import { T } from "@/components/i18n/T";
+import { useT } from "@/lib/i18n/client";
+import type { Cle } from "@/lib/i18n";
 
 /** Liens de l'en-tête ; la page courante porte aria-current="page". */
 export function NavPrincipale() {
@@ -14,10 +17,12 @@ export function NavStatique() {
 }
 
 function Liens({ chemin }: { chemin: string | null }) {
+  const t = useT();
   return (
-    <nav className="sf-nav" aria-label="Navigation principale">
+    <nav className="sf-nav" aria-label={t("nav.aria")}>
       <ul>
-        {NAVIGATION.map(({ href, libelle }) => {
+        {NAVIGATION.map(({ href }) => {
+          const libelle = <T k={`nav.${href}` as Cle} />;
           const actif = chemin !== null && (chemin === href || chemin.startsWith(`${href}/`));
           const courant = actif ? ("page" as const) : undefined;
           return (

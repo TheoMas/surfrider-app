@@ -4,10 +4,13 @@
 import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Spot } from "@/lib/api/types";
+import { T } from "@/components/i18n/T";
+import { useT } from "@/lib/i18n/client";
 
 export function CarteSpots({ spots }: { spots: Spot[] }) {
   const conteneur = useRef<HTMLDivElement>(null);
   const [erreur, setErreur] = useState(false);
+  const t = useT();
 
   useEffect(() => {
     if (!conteneur.current || !spots.length) return;
@@ -55,6 +58,6 @@ export function CarteSpots({ spots }: { spots: Spot[] }) {
     };
   }, [spots]);
 
-  if (erreur) return <p className="sf-small">Carte indisponible (hors ligne ?) : la liste des spots est juste en dessous.</p>;
-  return <div ref={conteneur} className="sf-arch h-[420px] w-full overflow-hidden bg-badge sm:h-[520px]" role="region" aria-label="Carte des spots" />;
+  if (erreur) return <p className="sf-small"><T k="spots.carteIndispo" /></p>;
+  return <div ref={conteneur} className="sf-arch h-[420px] w-full overflow-hidden bg-badge sm:h-[520px]" role="region" aria-label={t("spots.carteAria")} />;
 }

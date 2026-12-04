@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { BasculeLangue } from "./BasculeLangue";
 import { BasculeTheme } from "./BasculeTheme";
 import { NavPrincipale, NavStatique } from "./NavPrincipale";
 
@@ -14,7 +15,10 @@ export function EnTete() {
         <Suspense fallback={<NavStatique />}>
           <NavPrincipale />
         </Suspense>
-        <BasculeTheme />
+        <div className="sf-bascules">
+          <BasculeLangue />
+          <BasculeTheme />
+        </div>
       </div>
     </header>
   );
