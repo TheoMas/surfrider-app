@@ -4,7 +4,7 @@
 // que la production et la relecture continuent.
 import { z } from "zod";
 
-process.env.DOCAGENT_QUIET = "1";
+process.env.SURF_QUIET = "1";
 const llm = await import("../src/commun/llm.js");
 const { ENDPOINTS, probe, ask, withMetrics, aiStatus, resetAI, warmUp } = llm;
 

@@ -22,9 +22,9 @@ before(async () => {
     DOCAGENT_QUEUE_MS: "1500",
     DOCAGENT_PROBE_MS: "300",
     DOCAGENT_PARALLEL: "pc=1",
-    DOCAGENT_QUIET: "1",
+    SURF_QUIET: "1",
   });
-  delete process.env.DOCAGENT_OFFLINE;
+  delete process.env.SURF_OFFLINE;
   llm = await import("../src/commun/llm.js");
   orch = await import("../src/documents/orchestrator.js");
 });

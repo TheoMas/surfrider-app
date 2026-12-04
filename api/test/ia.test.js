@@ -1,5 +1,5 @@
 // Routes IA de la piste de Gaëtan : /api/ia/fiabilite, /api/ia/rapport, /api/ia/chat.
-// Sans modèle (DOCAGENT_OFFLINE=1) : chacune doit quand même répondre (heuristiques, gabarit).
+// Sans modèle (SURF_OFFLINE=1) : chacune doit quand même répondre (heuristiques, gabarit).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,16 +9,16 @@ let server, base, db;
 
 before(async () => {
   Object.assign(process.env, {
-    DOCAGENT_QUIET: "1",
-    DOCAGENT_OFFLINE: "1",
-    DOCAGENT_DB: ":memory:",
-    DOCAGENT_PUBLIC: "1",
-    DOCAGENT_ADMIN_TOKEN: "jeton-admin-de-test",
-    DOCAGENT_INTERNAL_TOKEN: "jeton-interne-de-test",
-    DOCAGENT_MCP_TOKEN: "jeton-mcp-de-test",
-    DOCAGENT_RATE_LIGHT: "200/1m",
+    SURF_QUIET: "1",
+    SURF_OFFLINE: "1",
+    SURF_DB: ":memory:",
+    SURF_PUBLIC: "1",
+    SURF_ADMIN_TOKEN: "jeton-admin-de-test",
+    SURF_INTERNAL_TOKEN: "jeton-interne-de-test",
+    SURF_MCP_TOKEN: "jeton-mcp-de-test",
+    SURF_RATE_LIGHT: "200/1m",
     DOCAGENT_RATE_ANALYZE: "3/1m",
-    DOCAGENT_TRUST_PROXY: "1",
+    SURF_TRUST_PROXY: "1",
   });
   const mod = await import("../src/server.js");
   db = mod.db;

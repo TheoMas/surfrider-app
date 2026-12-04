@@ -64,9 +64,9 @@ export const ENDPOINTS = (env.OLLAMA_URL || "http://localhost:11434")
     };
   });
 
-// Machine préférée par agent : 0 = principal, 1 = relecteur. Modifiable : DOCAGENT_ROUTES="correcteur=secours"
+// Machine préférée par agent : 0 = principal, 1 = relecteur. Modifiable : SURF_ROUTES="correcteur=secours"
 const ROUTES = { analyste: 0, structureur: 0, coherence: 0, fiabilite: 0, correcteur: 0, synthese: 0, verification: 1 };
-for (const pair of (env.DOCAGENT_ROUTES || "").split(",").filter(Boolean)) {
+for (const pair of (env.SURF_ROUTES || "").split(",").filter(Boolean)) {
   const [agent, target] = pair.split("=").map((s) => s.trim());
   const idx = ENDPOINTS.findIndex((e) => e.name === target);
   if (idx >= 0) ROUTES[agent] = idx;
@@ -76,7 +76,7 @@ export class AIUnavailable extends Error {}
 /** L'analyse a été annulée (client parti) : on n'essaie pas d'autre machine. */
 export class Cancelled extends AIUnavailable {}
 
-const offline = () => env.DOCAGENT_OFFLINE === "1";
+const offline = () => env.SURF_OFFLINE === "1";
 const up = (e) => Date.now() >= e.downUntil;
 /** Nom public d'une machine : son rôle (principal, relecteur, secours), jamais son nom ni son adresse. */
 export function alias(ep) {
@@ -101,7 +101,7 @@ export function masquerMachines(texte) {
 function logEvent(ep, msg) {
   ep.events.push({ at: new Date().toISOString(), msg });
   if (ep.events.length > 20) ep.events.shift();
-  if (env.DOCAGENT_QUIET !== "1") console.error(`[llm] ${ep.name} : ${msg}`);
+  if (env.SURF_QUIET !== "1") console.error(`[llm] ${ep.name} : ${msg}`);
 }
 
 function markDown(ep, { message, retryAfter, kind = "error" }) {
@@ -139,7 +139,7 @@ export function aiStatus() {
   const alive = ENDPOINTS.filter(up);
   return {
     available,
-    reason: offline() ? "mode sans modèle forcé (DOCAGENT_OFFLINE=1)" : available ? null : ENDPOINTS.map((e) => `${nomPublic(e)} : ${e.lastError}`).join(" ; "),
+    reason: offline() ? "mode sans modèle forcé (SURF_OFFLINE=1)" : available ? null : ENDPOINTS.map((e) => `${nomPublic(e)} : ${e.lastError}`).join(" ; "),
     endpoints,
     routes: Object.fromEntries(Object.entries(ROUTES).map(([a, i]) => [a, ENDPOINTS[i]?.name ?? ENDPOINTS[0].name])),
     crossCheck: alive.length >= 2 && new Set(alive.map((e) => e.model)).size >= 2,
@@ -266,7 +266,7 @@ function release(ep) {
  *   route : id de route (par défaut l'agent en cours) ; avoid : `by` d'un appel précédent dont il faut un modèle différent
  */
 export async function ask({ system, prompt, schema, route, avoid }) {
-  if (offline()) throw new AIUnavailable("mode sans modèle forcé (DOCAGENT_OFFLINE=1)");
+  if (offline()) throw new AIUnavailable("mode sans modèle forcé (SURF_OFFLINE=1)");
   const signal = store.getStore()?.signal;
   if (signal?.aborted) throw new Cancelled("analyse annulée");
   const preferred = ENDPOINTS[ROUTES[route ?? store.getStore()?.agentId] ?? 0] ?? ENDPOINTS[0];

@@ -1,5 +1,5 @@
 // Serveur MCP HTTP (/mcp) : jeton, outils du plan, préparation puis confirmation, champs jamais exposés,
-// textes des utilisateurs mis à part, limites. Sans modèle (DOCAGENT_OFFLINE=1) : heuristiques.
+// textes des utilisateurs mis à part, limites. Sans modèle (SURF_OFFLINE=1) : heuristiques.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -12,17 +12,17 @@ const CLIENT_UUID = "8f8e3a4c-1b2d-4c5e-9f00-112233445566";
 
 before(async () => {
   Object.assign(process.env, {
-    DOCAGENT_QUIET: "1",
-    DOCAGENT_OFFLINE: "1",
-    DOCAGENT_DB: ":memory:",
-    DOCAGENT_PUBLIC: "1",
-    DOCAGENT_ADMIN_TOKEN: "jeton-admin-de-test",
-    DOCAGENT_INTERNAL_TOKEN: "jeton-interne-de-test",
-    DOCAGENT_MCP_TOKEN: MCP,
-    DOCAGENT_RATE_FICHES: "4/1m",
-    DOCAGENT_RATE_LIGHT: "200/1m",
-    DOCAGENT_TRUST_PROXY: "1",
-    DOCAGENT_WEB_URL: "https://surfrider-app.example.test",
+    SURF_QUIET: "1",
+    SURF_OFFLINE: "1",
+    SURF_DB: ":memory:",
+    SURF_PUBLIC: "1",
+    SURF_ADMIN_TOKEN: "jeton-admin-de-test",
+    SURF_INTERNAL_TOKEN: "jeton-interne-de-test",
+    SURF_MCP_TOKEN: MCP,
+    SURF_RATE_FICHES: "4/1m",
+    SURF_RATE_LIGHT: "200/1m",
+    SURF_TRUST_PROXY: "1",
+    SURF_WEB_URL: "https://surfrider-app.example.test",
   });
   const mod = await import("../src/server.js");
   db = mod.db;
@@ -59,12 +59,12 @@ test("sans jeton, avec un mauvais jeton ou si le jeton attendu est vide : 401", 
   assert.equal((await post("/mcp", INIT, { Authorization: MCP })).status, 401); // sans « Bearer »
   const r = await post("/mcp", INIT, { Authorization: `Bearer ${MCP}` });
   assert.equal(r.status, 200);
-  const garde = process.env.DOCAGENT_MCP_TOKEN;
-  process.env.DOCAGENT_MCP_TOKEN = "";
+  const garde = process.env.SURF_MCP_TOKEN;
+  process.env.SURF_MCP_TOKEN = "";
   try {
     assert.equal((await post("/mcp", INIT, { Authorization: "Bearer " })).status, 401);
     assert.equal((await post("/mcp", INIT, { Authorization: "Bearer x" })).status, 401);
-  } finally { process.env.DOCAGENT_MCP_TOKEN = garde; }
+  } finally { process.env.SURF_MCP_TOKEN = garde; }
 });
 
 test("serveur sans état : GET et DELETE → 405 (avec le jeton)", async () => {
@@ -216,10 +216,10 @@ test("verifier_fiabilite et rechercher_base répondent sans modèle", async () =
   await c.close();
 });
 
-test("confirmer_session partage la limite d'écriture DOCAGENT_RATE_FICHES de l'IP", async () => {
+test("confirmer_session partage la limite d'écriture SURF_RATE_FICHES de l'IP", async () => {
   const from = ip();
   const c = await client({ from });
-  // 4 écritures permises par minute (DOCAGENT_RATE_FICHES=4/1m) : 2 par l'API web, puis le MCP.
+  // 4 écritures permises par minute (SURF_RATE_FICHES=4/1m) : 2 par l'API web, puis le MCP.
   for (let i = 0; i < 2; i++) {
     const r = await post("/api/fiches/sessions", { spot_id: "anglet-la-barre", date: "2026-12-01", duree_min: 30 }, { "X-Forwarded-For": from });
     assert.equal(r.status, 201);

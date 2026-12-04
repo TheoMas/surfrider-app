@@ -111,11 +111,11 @@ export async function rafraichirConditions(db, { fetchFn = globalThis.fetch, mai
   return n;
 }
 
-/** Tâche de fond : un premier passage tout de suite, puis toutes les 30 min. DOCAGENT_METEO=0 la coupe. */
+/** Tâche de fond : un premier passage tout de suite, puis toutes les 30 min. SURF_METEO=0 la coupe. */
 export function demarrerConditions(db, { periodeMs = PERIODE_MS } = {}) {
-  if (process.env.DOCAGENT_METEO === "0") return null;
+  if (process.env.SURF_METEO === "0") return null;
   const tour = () => rafraichirConditions(db)
-    .then((n) => n && process.env.DOCAGENT_QUIET !== "1" && console.log(`Open-Meteo : conditions de ${n} spots mises à jour`))
+    .then((n) => n && process.env.SURF_QUIET !== "1" && console.log(`Open-Meteo : conditions de ${n} spots mises à jour`))
     .catch((e) => console.error("[docagent] Open-Meteo :", e.message));
   tour();
   const t = setInterval(tour, periodeMs);

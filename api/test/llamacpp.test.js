@@ -7,8 +7,8 @@ import { fakeLLM } from "./helpers/fake-llm.js";
 let fake;
 before(async () => {
   fake = await fakeLLM({ kind: "llamacpp", model: "gros-modele", number: 9, text: "réponse de llama.cpp" });
-  delete process.env.DOCAGENT_OFFLINE;
-  process.env.DOCAGENT_QUIET = "1";
+  delete process.env.SURF_OFFLINE;
+  process.env.SURF_QUIET = "1";
   process.env.OLLAMA_URL = `terminator=llamacpp+${fake.url}=gros-modele`;
 });
 after(() => fake.close());

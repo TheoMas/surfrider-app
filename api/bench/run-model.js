@@ -7,7 +7,7 @@ import { DOCUMENTS, FIABILITE, VERIFICATION, KNOWLEDGE } from "./cases.js";
 const [url, model, rolesArg = "producteur,relecteur"] = process.argv.slice(2);
 const roles = rolesArg.split(",");
 process.env.OLLAMA_URL = `bench=${url}=${model}`;
-delete process.env.DOCAGENT_OFFLINE;
+delete process.env.SURF_OFFLINE;
 process.env.DOCAGENT_TIMEOUT_MS ??= "240000";
 
 const { AGENTS, verifierAlertes } = await import("../src/documents/agents.js");

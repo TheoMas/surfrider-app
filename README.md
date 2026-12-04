@@ -194,13 +194,13 @@ HTTP « streamable », même adresse, même en-tête :
 
 ## Limites par IP et jour J
 
-Toutes les routes sont limitées par IP (`DOCAGENT_RATE_LIGHT` : 120 requêtes par minute ; écriture de
-fiches `DOCAGENT_RATE_FICHES` : 20 par 15 min, par toutes les voies). Si le jury et la salle sortent par
+Toutes les routes sont limitées par IP (`SURF_RATE_LIGHT` : 120 requêtes par minute ; écriture de
+fiches `SURF_RATE_FICHES` : 20 par 15 min, par toutes les voies). Si le jury et la salle sortent par
 la même IP (wifi de l'événement), relevez les limites sans redéployer, dans le `.env` de la stack :
 
 ```bash
-DOCAGENT_RATE_LIGHT=300/1m
-DOCAGENT_RATE_FICHES=60/15m
+SURF_RATE_LIGHT=300/1m
+SURF_RATE_FICHES=60/15m
 ```
 
 puis `podman-compose up -d --force-recreate docagent`. Les autres réglages (analyses IA, MCP, jetons)

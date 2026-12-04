@@ -23,7 +23,7 @@ export { estTerminal };
 export const horsTerminal = (p) => /^\/(api|mcp)(\/|$)/.test(p);
 
 // Nom affiché (plan technique) : réglable sans toucher au code.
-const NOM = () => process.env.DOCAGENT_APP_NOM || "Surfrider App";
+const NOM = () => process.env.SURF_APP_NOM || "Surfrider App";
 
 /**
  * Adresse du site dans les exemples et le lien web d'une fiche. En public, celle du site (curl et le web
@@ -31,7 +31,7 @@ const NOM = () => process.env.DOCAGENT_APP_NOM || "Surfrider App";
  * En local, l'adresse de la requête (localhost:3000…).
  */
 export function site(req) {
-  if (isPublic()) return (process.env.DOCAGENT_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
+  if (isPublic()) return (process.env.SURF_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
   const host = /^[A-Za-z0-9.-]+(:\d+)?$/.test(req.get("host") || "") ? req.get("host") : "localhost";
   return `${req.protocol}://${host}`;
 }
@@ -106,7 +106,7 @@ export function versFiche(d) {
 
 /**
  * Routeur des écrans texte. À monter AVANT express.static : sinon curl / recevrait la page de démo HTML.
- * limiteGenerale : DOCAGENT_RATE_LIGHT, partagée avec /api. enregistrer : DOCAGENT_RATE_FICHES, la même
+ * limiteGenerale : SURF_RATE_LIGHT, partagée avec /api. enregistrer : SURF_RATE_FICHES, la même
  * instance que POST /api/fiches/sessions (un seul compteur par IP réelle, X-Forwarded-For via trust proxy).
  */
 export function terminalRouter(db, { limiteGenerale, enregistrer, limiteAnalyse, analyser }) {

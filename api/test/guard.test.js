@@ -11,14 +11,14 @@ before(async () => {
   fake.mode = "trickle"; // machine lente : une analyse occupe sa place quelques secondes
   fake.trickleMs = 3000;
   Object.assign(process.env, {
-    DOCAGENT_QUIET: "1",
-    DOCAGENT_PUBLIC: "1",
-    DOCAGENT_ADMIN_TOKEN: "jeton-de-test",
-    DOCAGENT_RATE_SURF: "2/1m",
+    SURF_QUIET: "1",
+    SURF_PUBLIC: "1",
+    SURF_ADMIN_TOKEN: "jeton-de-test",
+    SURF_RATE_SURF: "2/1m",
     DOCAGENT_MAX_ANALYSES: "2",
     OLLAMA_URL: `terminator=${fake.url}=m`, // nom de machine qui ne doit jamais sortir en public
   });
-  delete process.env.DOCAGENT_OFFLINE; // il faut de vrais appels (lents) au faux modèle
+  delete process.env.SURF_OFFLINE; // il faut de vrais appels (lents) au faux modèle
   const { app } = await import("../src/server.js");
   guardMod = await import("../src/commun/guard.js");
   await new Promise((ok) => (server = app.listen(0, "127.0.0.1", ok)));

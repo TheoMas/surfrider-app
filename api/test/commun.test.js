@@ -7,7 +7,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as C from "../src/surf/surf-commun.js";
 
-process.env.DOCAGENT_QUIET = "1";
+process.env.SURF_QUIET = "1";
 const ici = path.dirname(new URL(import.meta.url).pathname);
 const FIXTURE_DEMO = path.join(ici, "fixtures", "sessions-demo.json");
 const SPOTS = JSON.parse(fs.readFileSync(path.join(ici, "..", "seed", "spots.json"), "utf8")).spots;
@@ -97,8 +97,8 @@ test("trouverSpot : nom, ville, contradiction → null ; rechercherSpot donne le
 // ───────────────────────── Aucun nom de machine ─────────────────────────
 
 test("public : modèles sans chemin de fichier, sans URL ni nom de machine", async () => {
-  const save = process.env.DOCAGENT_PUBLIC;
-  process.env.DOCAGENT_PUBLIC = "1";
+  const save = process.env.SURF_PUBLIC;
+  process.env.SURF_PUBLIC = "1";
   try {
     const g = await import("../src/commun/guard.js");
     assert.equal(g.nomModele("/home/equipe/modeles/gpt-oss-20b-Q4_K_M.gguf"), "gpt-oss-20b-Q4_K_M");
@@ -114,7 +114,7 @@ test("public : modèles sans chemin de fichier, sans URL ni nom de machine", asy
     assert.equal(st.endpoints[0].model, "modele");
     assert.ok(!("url" in st.endpoints[0]) && !("host" in st.endpoints[0]));
   } finally {
-    save === undefined ? delete process.env.DOCAGENT_PUBLIC : (process.env.DOCAGENT_PUBLIC = save);
+    save === undefined ? delete process.env.SURF_PUBLIC : (process.env.SURF_PUBLIC = save);
   }
 });
 

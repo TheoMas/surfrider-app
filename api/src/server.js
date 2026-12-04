@@ -29,10 +29,10 @@ const root = path.join(here, "..");
 const kb = KnowledgeBase.fromDir(path.join(root, "knowledge"));
 const limits = limitsFromEnv();
 export const db = openDb();
-// Fiches de démonstration (lot seed) : DOCAGENT_DEMO=0 les coupe, DOCAGENT_DEMO_FILE change le fichier.
-if (process.env.DOCAGENT_DEMO !== "0") {
-  const demo = chargerSessionsDemo(db, process.env.DOCAGENT_DEMO_FILE || path.join(root, "seed", "sessions-demo.json"));
-  if (demo.inserees && process.env.DOCAGENT_QUIET !== "1") console.log(`Fiches de démo : ${demo.inserees} ajoutée(s)`);
+// Fiches de démonstration (lot seed) : SURF_DEMO=0 les coupe, SURF_DEMO_FILE change le fichier.
+if (process.env.SURF_DEMO !== "0") {
+  const demo = chargerSessionsDemo(db, process.env.SURF_DEMO_FILE || path.join(root, "seed", "sessions-demo.json"));
+  if (demo.inserees && process.env.SURF_QUIET !== "1") console.log(`Fiches de démo : ${demo.inserees} ajoutée(s)`);
 }
 
 export const app = express();
@@ -45,7 +45,7 @@ app.use(express.text({ limit: "256kb", type: ["text/plain", "application/x-www-f
 
 // ── Limites partagées entre les domaines ──
 const limiteGenerale = guard(limits.light); // garde-fou général contre les rafales (API et écrans curl)
-const enregistrer = guard(limits.fiches); // DOCAGENT_RATE_FICHES : un seul compteur pour curl, /api/fiches et le MCP
+const enregistrer = guard(limits.fiches); // SURF_RATE_FICHES : un seul compteur pour curl, /api/fiches et le MCP
 const limiteAnalyse = guard(limits.analyze); // analyses (texte, fichier web, curl /verifier) : un seul compteur
 // Les autres usages des modèles ont chacun leur compteur de débit (une analyse ne consomme pas le quota
 // de /verifier), mais les mêmes places sur les GPU (DOCAGENT_MAX_PER_IP, DOCAGENT_MAX_ANALYSES) que l'analyse.
@@ -107,6 +107,6 @@ function start() {
     });
     if (!ai.available) console.log(`  (désactivé : ${ai.reason})`);
     console.log(`Base de connaissances : ${kb.chunks.length} passages`);
-    demarrerConditions(db); // Open-Meteo toutes les 30 min → conditions_cache (DOCAGENT_METEO=0 pour couper)
+    demarrerConditions(db); // Open-Meteo toutes les 30 min → conditions_cache (SURF_METEO=0 pour couper)
   });
 }

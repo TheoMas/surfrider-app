@@ -85,7 +85,7 @@ server.registerTool(
   async ({ recit, aujourdhui }) => json(await remplirFiche({ text: recit, aujourdhui }))
 );
 
-process.env.DOCAGENT_QUIET ??= "1"; // stdout est réservé au protocole MCP
+process.env.SURF_QUIET ??= "1"; // stdout est réservé au protocole MCP
 startHealthMonitor();
 await server.connect(new StdioServerTransport());
 console.error(`DocAgent MCP prêt (${kb.chunks.length} passages en base).`);

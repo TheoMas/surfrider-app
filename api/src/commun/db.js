@@ -56,7 +56,7 @@ export function ficheItemPublic(row) {
 
 const SELECT_SESSION = `SELECT s.*, sp.nom AS spot_nom, sp.ville AS spot_ville FROM sessions s JOIN spots sp ON sp.id = s.spot_id`;
 
-export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "..", "data", "fiches.db")) {
+export function openDb(file = process.env.SURF_DB || path.join(here, "..", "..", "data", "fiches.db")) {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);

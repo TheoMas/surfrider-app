@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
-ENV HOST=0.0.0.0 PORT=3000 NODE_ENV=production DOCAGENT_DB=/data/fiches.db
+ENV HOST=0.0.0.0 PORT=3000 NODE_ENV=production SURF_DB=/data/fiches.db
 USER node
 # L'entrypoint lit les secrets podman et refuse de démarrer en production s'il en manque un.
 ENTRYPOINT ["/app/deploy/entrypoint.sh"]

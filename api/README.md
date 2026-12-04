@@ -118,7 +118,7 @@ Le widget émet `docagent:done` (détail = rapport complet) et peut réécrire l
 | Variable | Défaut | Effet |
 |---|---|---|
 | `OLLAMA_URL` | `http://localhost:11434` | serveurs de modèles séparés par des virgules, au format `[nom=]url[=modèle]` ; préfixe `llamacpp+` pour llama.cpp. La 1re entrée est le modèle principal, la 2e le relecteur, les suivantes des secours. Le nom est une étiquette interne, jamais affichée en public |
-| `DOCAGENT_ROUTES` | — | envoyer un agent vers une autre entrée, ex. `correcteur=relecteur` (routes : analyste, structureur, coherence, fiabilite, correcteur, synthese, verification) |
+| `SURF_ROUTES` | — | envoyer un agent vers une autre entrée, ex. `correcteur=relecteur` (routes : analyste, structureur, coherence, fiabilite, correcteur, synthese, verification) |
 | `DOCAGENT_MODEL` | `qwen3:14b` | modèle utilisé quand une entrée de `OLLAMA_URL` n'en précise pas |
 | `DOCAGENT_REASONING` | `low` | effort de raisonnement des modèles gpt-oss sous llama.cpp (`low`, `medium`, `high`) |
 | `DOCAGENT_TIMEOUT_MS` | `180000` | durée max d'un appel |
@@ -127,11 +127,11 @@ Le widget émet `docagent:done` (détail = rapport complet) et peut réécrire l
 | `DOCAGENT_PARALLEL` | `2` par entrée | appels simultanés max, ex. `principal=3,relecteur=1` |
 | `DOCAGENT_QUEUE_MS` | `60000` | attente max dans la file d'une entrée avant de passer à la suivante |
 | `DOCAGENT_HEALTH_MS` | `15000` | période de la sonde de santé |
-| `DOCAGENT_OFFLINE` | — | `1` = jamais d'appel aux modèles |
-| `DOCAGENT_DB` | `./data/fiches.db` | base SQLite (`:memory:` dans les tests) |
-| `DOCAGENT_METEO` | `1` | `0` coupe la tâche Open-Meteo |
-| `DOCAGENT_CORS_ORIGINS` | `http://localhost:3000` hors production | origines autorisées ; aucune en production |
-| `DOCAGENT_MCP_TOKEN` | — | jeton du MCP HTTP en local (en production : secret podman) |
+| `SURF_OFFLINE` | — | `1` = jamais d'appel aux modèles |
+| `SURF_DB` | `./data/fiches.db` | base SQLite (`:memory:` dans les tests) |
+| `SURF_METEO` | `1` | `0` coupe la tâche Open-Meteo |
+| `SURF_CORS_ORIGINS` | `http://localhost:3000` hors production | origines autorisées ; aucune en production |
+| `SURF_MCP_TOKEN` | — | jeton du MCP HTTP en local (en production : secret podman) |
 | `PORT`, `HOST` | `3000` | écoute HTTP |
 
 Exemples complets : [.env.example](.env.example) (poste de développement) et
@@ -196,15 +196,15 @@ Tout est couvert par `test/chaos.test.js` (faux serveurs de modèles qu'on fait 
 
 | Protection | Défaut | Réglage |
 |---|---|---|
-| Toutes les routes `/api`, `/mcp` et les écrans curl | 120 par minute et par IP | `DOCAGENT_RATE_LIGHT` |
-| Écriture de fiches (toutes les voies, jamais exemptée) | 20 par 15 min et par IP | `DOCAGENT_RATE_FICHES` |
-| Remplissage par IA | 30 par 15 min | `DOCAGENT_RATE_SURF` |
+| Toutes les routes `/api`, `/mcp` et les écrans curl | 120 par minute et par IP | `SURF_RATE_LIGHT` |
+| Écriture de fiches (toutes les voies, jamais exemptée) | 20 par 15 min et par IP | `SURF_RATE_FICHES` |
+| Remplissage par IA | 30 par 15 min | `SURF_RATE_SURF` |
 | Analyse, fiabilité, rapport, assistant | 10 par 15 min et par IP pour chacun ; 1 analyse à la fois par IP, 4 au total | `DOCAGENT_RATE_ANALYZE`, `DOCAGENT_MAX_PER_IP`, `DOCAGENT_MAX_ANALYSES` |
 | MCP HTTP | jeton bearer ; préparation = remplissage par IA, confirmation = écriture de fiches | `surf_mcp_token` |
 | Lectures du rendu serveur de Next | exemptées des limites (GET seulement) | en-tête `X-Surf-Interne` = `surf_internal_token` |
 | Export CSV, `/api/ia/reset` | jeton `X-DocAgent-Admin` | `surf_admin_token` |
 | Jetons | un jeton attendu vide ne valide jamais rien | — |
-| CORS | aucun en production | `DOCAGENT_CORS_ORIGINS` |
+| CORS | aucun en production | `SURF_CORS_ORIGINS` |
 | Adresses des modèles | jamais dans une réponse publique | — |
 
 Jour de la démo : voir « Limites par IP et jour J » dans le [README racine](../README.md). Pour les

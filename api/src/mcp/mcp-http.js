@@ -4,7 +4,7 @@
 // dans les fiches), puis confirmer_session l'enregistre, une seule fois, dans les 10 minutes.
 //
 // Sécurité (plan technique, « Serveur MCP HTTP ») :
-//   - Authorization: Bearer <jeton> obligatoire (DOCAGENT_MCP_TOKEN, podman secret surf_mcp_token) ;
+//   - Authorization: Bearer <jeton> obligatoire (SURF_MCP_TOKEN, podman secret surf_mcp_token) ;
 //     un jeton attendu vide refuse tout, même en local.
 //   - schémas zod stricts sur chaque outil (longueurs, énumérations, bornes) ;
 //   - les textes saisis par des utilisateurs reviennent dans « donnees_utilisateur », précédés d'un avertissement ;
@@ -285,7 +285,7 @@ export function creerServeurMcp({ db, kb, ip, siteUrl, signal, limites }) {
 export function mcpHandler({ db, kb, limites }) {
   return async (req, res) => {
     const bearer = /^Bearer\s+(.+)$/i.exec(req.get("authorization") || "")?.[1]?.trim();
-    if (!jetonValide(process.env.DOCAGENT_MCP_TOKEN, bearer)) {
+    if (!jetonValide(process.env.SURF_MCP_TOKEN, bearer)) {
       res.set("WWW-Authenticate", 'Bearer realm="surfrider-app"');
       return res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Jeton MCP manquant ou invalide (Authorization: Bearer <jeton>)." }, id: null });
     }

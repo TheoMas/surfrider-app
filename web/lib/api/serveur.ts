@@ -4,7 +4,7 @@
 import "server-only";
 import type { Session, Spot, SpotDetail, Stats } from "./types";
 
-const BASE = process.env.DOCAGENT_INTERNAL_URL || (process.env.NODE_ENV === "production" ? "http://docagent:3000" : "http://localhost:3001");
+const BASE = process.env.SURF_INTERNAL_URL || (process.env.NODE_ENV === "production" ? "http://docagent:3000" : "http://localhost:3001");
 const JETON = () => process.env.SURF_INTERNAL_TOKEN || "";
 
 export class ApiIndisponible extends Error {}

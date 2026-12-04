@@ -16,9 +16,9 @@ globalThis.fetch = async () => { appelsReseau++; throw new Error("réseau interd
 
 before(async () => {
   Object.assign(process.env, {
-    DOCAGENT_QUIET: "1", DOCAGENT_OFFLINE: "1", DOCAGENT_DB: ":memory:", DOCAGENT_PUBLIC: "1",
-    DOCAGENT_ADMIN_TOKEN: "a", DOCAGENT_INTERNAL_TOKEN: "b",
-    DOCAGENT_RATE_FICHES: "5/1m", DOCAGENT_RATE_LIGHT: "200/1m", DOCAGENT_TRUST_PROXY: "1",
+    SURF_QUIET: "1", SURF_OFFLINE: "1", SURF_DB: ":memory:", SURF_PUBLIC: "1",
+    SURF_ADMIN_TOKEN: "a", SURF_INTERNAL_TOKEN: "b",
+    SURF_RATE_FICHES: "5/1m", SURF_RATE_LIGHT: "200/1m", SURF_TRUST_PROXY: "1",
   });
   const mod = await import("../src/server.js");
   db = mod.db;
@@ -240,7 +240,7 @@ test("curl -d : aucun champ de santé accepté, et rien n'est enregistré", asyn
   assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM symptomes WHERE autre IS NULL OR autre != 'SYMPTOME-SECRET'").get().n, 0);
 });
 
-test("curl -d : limite DOCAGENT_RATE_FICHES sur l'IP réelle, partagée avec /api/fiches", async () => {
+test("curl -d : limite SURF_RATE_FICHES sur l'IP réelle, partagée avec /api/fiches", async () => {
   const from = "203.0.113.77";
   for (let i = 0; i < 4; i++) assert.equal((await poster("spot=ondres-plage&duree=20", { from })).status, 201);
   // La 5e écriture passe par l'API JSON : même compteur.

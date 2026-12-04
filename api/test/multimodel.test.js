@@ -9,8 +9,8 @@ let pc, mac;
 before(async () => {
   pc = await fakeLLM({ model: "modele-a", number: 8, bool: true });
   mac = await fakeLLM({ model: "modele-b", number: 4, bool: false }); // le relecteur rejette les alertes
-  delete process.env.DOCAGENT_OFFLINE;
-  process.env.DOCAGENT_QUIET = "1";
+  delete process.env.SURF_OFFLINE;
+  process.env.SURF_QUIET = "1";
   process.env.OLLAMA_URL = `pc=${pc.url}=modele-a,mac=${mac.url}=modele-b`;
 });
 after(async () => { await pc.close(); await mac.close(); });

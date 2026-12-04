@@ -80,9 +80,9 @@ export const SymptomesInput = z.object({
     .transform((v) => (v === true ? "oui" : typeof v === "string" && v ? v : null)),
 }).strict().transform(({ otite, ...s }) => ({ ...s, orl: s.orl || otite === true }));
 
-/** Origines du site web (DOCAGENT_WEB_URL ; plus http://localhost:3000 hors production). */
+/** Origines du site web (SURF_WEB_URL ; plus http://localhost:3000 hors production). */
 export function originesWeb() {
-  const site = (process.env.DOCAGENT_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
+  const site = (process.env.SURF_WEB_URL || "https://surfrider-app.nirox-server.com").replace(/\/+$/, "");
   return isPublic() ? [site] : [site, "http://localhost:3000"];
 }
 

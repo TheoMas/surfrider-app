@@ -11,15 +11,15 @@ const APPAREIL = "appareil_de_test_0123456789";
 
 before(async () => {
   Object.assign(process.env, {
-    DOCAGENT_QUIET: "1",
-    DOCAGENT_OFFLINE: "1",
-    DOCAGENT_DB: ":memory:",
-    DOCAGENT_PUBLIC: "1",
-    DOCAGENT_ADMIN_TOKEN: ADMIN,
-    DOCAGENT_INTERNAL_TOKEN: INTERNE,
-    DOCAGENT_RATE_FICHES: "4/1m",
-    DOCAGENT_RATE_LIGHT: "6/1m",
-    DOCAGENT_TRUST_PROXY: "1",
+    SURF_QUIET: "1",
+    SURF_OFFLINE: "1",
+    SURF_DB: ":memory:",
+    SURF_PUBLIC: "1",
+    SURF_ADMIN_TOKEN: ADMIN,
+    SURF_INTERNAL_TOKEN: INTERNE,
+    SURF_RATE_FICHES: "4/1m",
+    SURF_RATE_LIGHT: "6/1m",
+    SURF_TRUST_PROXY: "1",
   });
   const mod = await import("../src/server.js");
   dbMod = mod.db;
@@ -160,14 +160,14 @@ test("jetonValide : un jeton attendu vide ne valide jamais rien", () => {
   assert.equal(jetonValide("abc", "abc"), true);
 });
 
-test("le mode public est forcé par NODE_ENV=production, même sans DOCAGENT_PUBLIC", () => {
-  const save = { p: process.env.DOCAGENT_PUBLIC, e: process.env.NODE_ENV };
-  delete process.env.DOCAGENT_PUBLIC;
+test("le mode public est forcé par NODE_ENV=production, même sans SURF_PUBLIC", () => {
+  const save = { p: process.env.SURF_PUBLIC, e: process.env.NODE_ENV };
+  delete process.env.SURF_PUBLIC;
   process.env.NODE_ENV = "development";
   assert.equal(guardMod.isPublic(), false);
   process.env.NODE_ENV = "production";
   assert.equal(guardMod.isPublic(), true);
-  process.env.DOCAGENT_PUBLIC = save.p;
+  process.env.SURF_PUBLIC = save.p;
   save.e === undefined ? delete process.env.NODE_ENV : (process.env.NODE_ENV = save.e);
 });
 
@@ -189,7 +189,7 @@ test("la limite générale s'applique par IP réelle ; le jeton interne n'exempt
   assert.equal((await req("/api/fiches/stats", { from, headers: { "X-Surf-Interne": "faux" } })).status, 429);
 });
 
-test("un POST signé avec le jeton interne reste limité (DOCAGENT_RATE_FICHES)", async () => {
+test("un POST signé avec le jeton interne reste limité (SURF_RATE_FICHES)", async () => {
   const from = "203.0.113.88";
   const h = { "X-Surf-Interne": INTERNE };
   const codes = [];
@@ -201,11 +201,11 @@ test("un POST signé avec le jeton interne reste limité (DOCAGENT_RATE_FICHES)"
 test("CORS : rien en production, localhost:3000 seulement en développement", async () => {
   const r = await req("/api/fiches/spots", { headers: { Origin: "http://localhost:3000" } });
   assert.equal(r.headers.get("access-control-allow-origin"), null);
-  const save = process.env.DOCAGENT_PUBLIC;
-  delete process.env.DOCAGENT_PUBLIC;
+  const save = process.env.SURF_PUBLIC;
+  delete process.env.SURF_PUBLIC;
   assert.equal(guardMod.corsOrigin("http://localhost:3000"), "http://localhost:3000");
   assert.equal(guardMod.corsOrigin("https://site-pirate.example"), null);
-  process.env.DOCAGENT_PUBLIC = save;
+  process.env.SURF_PUBLIC = save;
 });
 
 // ───────────────────────── curl ─────────────────────────
@@ -269,13 +269,13 @@ test("statut : « verifiee » seulement depuis le site (Sec-Fetch-Site same-orig
 test("statutDeLaFiche hors production : localhost:3000 admis, same-site aussi", async () => {
   const { statutDeLaFiche } = await import("../src/fiches/fiches.js");
   const faux = (h) => ({ get: (k) => h[k.toLowerCase()] });
-  const save = process.env.DOCAGENT_PUBLIC;
-  delete process.env.DOCAGENT_PUBLIC;
+  const save = process.env.SURF_PUBLIC;
+  delete process.env.SURF_PUBLIC;
   try {
     assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:3000", "sec-fetch-site": "same-site" })), "verifiee");
     assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:3000", "sec-fetch-site": "cross-site" })), "non_verifiee");
     assert.equal(statutDeLaFiche(faux({ origin: "http://localhost:4000", "sec-fetch-site": "same-site" })), "non_verifiee");
-  } finally { process.env.DOCAGENT_PUBLIC = save; }
+  } finally { process.env.SURF_PUBLIC = save; }
 });
 
 test("POST /sessions/:id/verifier : jeton admin, passe la fiche à « verifiee » et renvoie la fiche publique", async () => {
