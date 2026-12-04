@@ -275,21 +275,51 @@ export const structureur = {
 // ───────────────────────── 5. Fiabilité (défi « Info ou intox ? ») ─────────────────────────
 // Méthode explicable : le LLM note chaque critère, mais le score global est
 // une moyenne pondérée calculée ici, de façon transparente.
+// bas / haut : ce que vaut une note de 0 et de 10, donné aux modèles (sans ces repères, le petit modèle
+// lisait « neutralité » à l'envers et mettait 10/10 à « partagez avant que ce soit censuré ! »).
 export const CRITERES = [
-  { id: "sources", nom: "Sources citées et vérifiables", poids: 3 },
-  { id: "precision", nom: "Chiffres précis et contextualisés", poids: 2 },
-  { id: "neutralite", nom: "Ton neutre (peu d'émotion, pas de sensationnalisme)", poids: 2 },
-  { id: "nuance", nom: "Nuance (pas de généralisations absolues)", poids: 1 },
-  { id: "coherence", nom: "Cohérence interne", poids: 2 },
+  { id: "sources", nom: "Sources citées et vérifiables", poids: 3,
+    bas: "aucune source, ou « un scientifique », « on dit », « des études » sans référence", haut: "organisme, étude ou document nommé, avec date ou lien" },
+  { id: "precision", nom: "Chiffres précis et contextualisés", poids: 2,
+    bas: "aucun chiffre, ou des chiffres sans unité, période ni lieu", haut: "chiffres précis avec unité, période, lieu et méthode" },
+  { id: "neutralite", nom: "Ton neutre (peu d'émotion, pas de sensationnalisme)", poids: 2,
+    bas: "appels à partager, urgence, peur, majuscules, points d'exclamation, complot (« censuré », « on vous cache »)", haut: "ton factuel et posé, aucun marqueur émotionnel" },
+  { id: "nuance", nom: "Nuance (pas de généralisations absolues)", poids: 1,
+    bas: "« tous », « toujours », « à coup sûr », « prouvé » sans réserve", haut: "réserves, conditions, limites de la conclusion" },
+  { id: "coherence", nom: "Cohérence interne", poids: 2,
+    bas: "affirmations qui se contredisent ou conclusion qui ne découle pas des faits", haut: "faits et conclusion cohérents entre eux" },
 ];
+
+/**
+ * Indices de surface relevés sans IA : marqueurs émotionnels, formulations absolues, mentions de source,
+ * chiffres. Donnés aux modèles comme repères et utilisés seuls en mode sans modèle.
+ */
+const dedoublonner = (l) => l.filter((x, i) => x === "!" || l.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
+
+export function indicesSurface(text) {
+  const trouver = (re) => [...text.matchAll(re)].map((m) => m[0].trim());
+  // Un même mot peut être repéré deux fois (« URGENT » : majuscules et mot d'urgence) : compté une fois.
+  const emotion = dedoublonner([
+    ...trouver(/!+/g),
+    ...trouver(/(?<![\p{L}])\p{Lu}{4,}(?![\p{L}])/gu),
+    ...trouver(/(?<![\p{L}])(partagez|faites tourner|avant que (?:ce soit|ça soit) (?:censuré|supprimé)|censur\p{L}*|on vous (?:cache|ment)|(?:vous )?cachent|ils ne veulent pas que|réveillez-vous|choquant|incroyable|scandale|urgent|vérité cachée)(?![\p{L}])/giu),
+  ]);
+  const absolus = trouver(/(?<![\p{L}\d])(toujours|jamais|tous|toutes|personne|100 ?%|aucun doute|à coup sûr|prouv[eé](?:e?s?)?)(?![\p{L}\d])/giu);
+  const sources = trouver(/https?:\/\/\S+|(?<![\p{L}])(selon|d'après|source\s*:|étude|rapport de)(?![\p{L}])/giu);
+  const chiffres = trouver(/\d+([.,]\d+)?\s?%|\d{3,}/g);
+  return { emotion, absolus, sources, chiffres };
+}
+
+const listeIndices = (l) => (l.length ? [...new Set(l.map((x) => x.toLowerCase()))].slice(0, 8).map((x) => `« ${x} »`).join(", ") : "aucun");
 
 const FiabiliteSchema = z.object({
   criteres: z.array(
     z.object({
       id: z.enum(CRITERES.map((c) => c.id)),
-      score: z.number().describe("0 (très mauvais) à 10 (excellent)"),
-      justification: z.string(),
+      // Ordre voulu : citer et justifier AVANT de noter (le modèle écrit les champs dans cet ordre).
       extraits: z.array(z.string()).describe("citations exactes qui justifient la note"),
+      justification: z.string(),
+      score: z.number().describe("0 (très mauvais pour la fiabilité) à 10 (excellent pour la fiabilité)"),
     })
   ),
   incertitudes: z.array(z.string()).describe("ce qu'on ne peut pas vérifier depuis le texte seul"),
@@ -312,11 +342,19 @@ export const fiabilite = {
   label: "Fiabilité",
   description: "Estime la fiabilité (score multicritère explicable), notée indépendamment par 2 modèles",
   ai: async ({ text }) => {
+    const ind = indicesSurface(text);
     const params = {
       system:
         `${BASE} Ton rôle : évaluer la fiabilité de l'information, critère par critère, avec des citations. ` +
-        `Critères : ${CRITERES.map((c) => `${c.id} = ${c.nom}`).join(" ; ")}. Note chaque critère une seule fois, de 0 à 10.`,
-      prompt: doc(text),
+        `Pour chaque critère, cite d'abord les extraits, justifie, puis note de 0 à 10. ` +
+        `Une note HAUTE veut toujours dire « bon signe de fiabilité », une note BASSE « mauvais signe ». Repères :\n` +
+        CRITERES.map((c) => `- ${c.id} (${c.nom}) : 0 = ${c.bas} ; 10 = ${c.haut}.`).join("\n") +
+        `\nNote chaque critère une seule fois.`,
+      prompt:
+        `${doc(text)}\n<indices_automatiques>\n` +
+        `Marqueurs émotionnels : ${listeIndices(ind.emotion)}\nFormulations absolues : ${listeIndices(ind.absolus)}\n` +
+        `Mentions de source : ${listeIndices(ind.sources)}\nChiffres : ${listeIndices(ind.chiffres)}\n` +
+        `</indices_automatiques>\nCes indices sont relevés automatiquement : vérifie-les dans le texte, ils peuvent être incomplets.`,
       schema: FiabiliteSchema,
     };
     // Deux avis indépendants, en parallèle, chacun sur sa machine.
@@ -366,14 +404,9 @@ export const fiabilite = {
     };
   },
   fallback: ({ text }) => {
-    const count = (re) => (text.match(re) || []).length;
     const words = Math.max(1, text.split(/\s+/).length);
-    const sources = count(/https?:\/\/|selon |d'après |source\s*:|étude|rapport de/gi);
-    const chiffres = count(/\d+([.,]\d+)?\s?%|\d{3,}/g);
-    const emotion = count(/!|\b[A-ZÀ-Ý]{4,}\b|choquant|incroyable|scandale|urgent|vérité cachée/g);
-    // Pas de \b : il n'y a pas de frontière de mot entre « % » et une espace, ni après « é » (hors Unicode),
-    // donc « 100 % » et « prouvé » n'étaient jamais comptés. Bornes explicites en lettres Unicode.
-    const absolus = count(/(?<![\p{L}\d])(toujours|jamais|tous|personne|100 ?%|aucun doute|prouv[eé](?:e?s?)?)(?![\p{L}\d])/giu);
+    const ind = indicesSurface(text);
+    const [sources, chiffres, emotion, absolus] = [ind.sources.length, ind.chiffres.length, ind.emotion.length, ind.absolus.length];
     const c = (id, score, justification) => ({ id, nom: defCritere(id).nom, poids: defCritere(id).poids, score: clamp10(score), ecart: null, avis: [], justification, extraits: [] });
     const criteres = [
       c("sources", sources ? 4 + sources * 2 : 2, `${sources} indice(s) de source trouvés`),
