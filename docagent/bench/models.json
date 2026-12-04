@@ -1,14 +1,14 @@
 {
   "machines": {
-    "pc": "http://100.114.30.27:11434",
-    "mac": "http://localhost:11434",
-    "terminator": "llamacpp+http://100.94.212.119:30000",
-    "terminator120": "llamacpp+http://100.94.212.119:30012"
+    "hote-a": "http://<hote-modeles>:11434",
+    "local": "http://localhost:11434",
+    "principal": "llamacpp+http://<hote-modeles>:30000",
+    "relecteur": "llamacpp+http://<hote-modeles>:30012"
   },
   "runs": [
     {
       "model": "qwen3:14b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -16,7 +16,7 @@
     },
     {
       "model": "qwen3:8b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -24,7 +24,7 @@
     },
     {
       "model": "phi4:14b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -32,7 +32,7 @@
     },
     {
       "model": "mistral-nemo:12b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -40,7 +40,7 @@
     },
     {
       "model": "llama3.1:8b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -48,7 +48,7 @@
     },
     {
       "model": "gemma3:12b",
-      "machine": "pc",
+      "machine": "hote-a",
       "roles": [
         "producteur",
         "relecteur"
@@ -56,21 +56,21 @@
     },
     {
       "model": "gemma3:12b",
-      "machine": "mac",
+      "machine": "local",
       "roles": [
         "relecteur"
       ]
     },
     {
       "model": "mistral-small3.2",
-      "machine": "mac",
+      "machine": "local",
       "roles": [
         "relecteur"
       ]
     },
     {
       "model": "gpt-oss-20b",
-      "machine": "terminator",
+      "machine": "principal",
       "roles": [
         "producteur",
         "relecteur"
@@ -78,7 +78,7 @@
     },
     {
       "model": "gpt-oss-120b",
-      "machine": "terminator120",
+      "machine": "relecteur",
       "roles": [
         "producteur",
         "relecteur"
