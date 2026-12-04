@@ -168,8 +168,9 @@ test("migration : une base à l'ancien schéma accepte 'demo', garde ses lignes 
 
 test("migration : sessions.compte_id ajoutée (NULL) et indexée sur une base au schéma actuel, lignes gardées ; idempotente", async () => {
   const fichier = tmp();
-  const sansCompte = fs.readFileSync(new URL("../src/commun/schema.sql", import.meta.url), "utf8").replace(/^\s*compte_id\s.*\n/m, "");
-  assert.doesNotMatch(sansCompte, /^\s*compte_id\s/m);
+  const COLONNE = /^\s*compte_id\s+TEXT REFERENCES comptes\(id\) ON DELETE SET NULL.*\n/m; // celle de sessions seulement
+  const sansCompte = fs.readFileSync(new URL("../src/commun/schema.sql", import.meta.url), "utf8").replace(COLONNE, "");
+  assert.doesNotMatch(sansCompte, COLONNE);
   const ancien = new DatabaseSync(fichier);
   ancien.exec(sansCompte);
   ancien.exec("INSERT INTO spots (id, nom, ville, lat, lon) VALUES ('hendaye-plage', 'Hendaye Plage', 'Hendaye', 43.37, -1.77)");
