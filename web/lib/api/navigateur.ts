@@ -2,12 +2,16 @@
 // vers l'API surf-api). En développement, NEXT_PUBLIC_API_BASE=http://localhost:3001 (l'API autorise
 // alors le CORS depuis localhost:3000 seulement). Les écritures partent d'ici, avec l'IP réelle du
 // visiteur : Next n'écrit jamais de fiche côté serveur.
+// Comptes : le cookie de session (surf_session, HttpOnly) part tout seul avec chaque appel, car ils sont sur la
+// même origine (credentials "same-origin" par défaut). Plus aucun jeton admin dans le navigateur.
 import type { Brouillon, Fiabilite, NouvelleSession, ReponseChat, Session, Spot, SpotDetail, Stats } from "./types";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
 /** Erreur de l'API avec un message lisible par le surfeur (limite atteinte, fiche invalide…). */
 export class ErreurApi extends Error {
+  /** Code machine renvoyé par l'API (ex. « connexion_requise », « role_insuffisant »), s'il y en a un. */
+  code?: string;
   constructor(message: string, public status: number, public details: string[] = [], public reessayerDansS?: number) {
     super(message);
   }
@@ -29,7 +33,7 @@ function messageErreur(status: number, message: string | undefined, apres?: numb
   return message || `Erreur ${status}`;
 }
 
-async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T> {
+export async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`${BASE}${chemin}`, { ...init, headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers } });
@@ -41,7 +45,9 @@ async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T> {
   const corps = await r.json().catch(() => ({}));
   if (!r.ok) {
     const apres = Number(r.headers.get("retry-after")) || undefined;
-    throw new ErreurApi(messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
+    const err = new ErreurApi(messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
+    if (typeof corps.code === "string") err.code = corps.code;
+    throw err;
   }
   return corps as T;
 }
@@ -57,13 +63,13 @@ const q = (params: Record<string, string | number | undefined>) => {
 export const urlExportRapport = (id: string, format: "md" | "json") =>
   `${BASE}/api/ia/reports/${encodeURIComponent(id)}/export?format=${format}`;
 
-/** Rapport Surfrider (Markdown) et son identifiant (en-tête X-Rapport-Id) pour l'export. */
-export async function genererRapport(jetonAdmin: string, filtres: { depuis?: string; spots?: string[] }) {
+/** Rapport Surfrider (Markdown) et son identifiant (en-tête X-Rapport-Id) pour l'export. Équipe et admin. */
+export async function genererRapport(filtres: { depuis?: string; spots?: string[] }) {
   let r: Response;
   try {
     r = await fetch(`${BASE}/api/ia/rapport`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Surf-Admin": jetonAdmin },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...filtres, format: "md" }),
     });
   } catch {
@@ -72,7 +78,7 @@ export async function genererRapport(jetonAdmin: string, filtres: { depuis?: str
   if (!r.ok) {
     const corps = await r.json().catch(() => ({}));
     const apres = Number(r.headers.get("retry-after")) || undefined;
-    throw new ErreurApi(r.status === 403 ? "Jeton admin refusé." : messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
+    throw new ErreurApi(messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
   }
   return { texte: await r.text(), id: r.headers.get("x-rapport-id") };
 }
@@ -111,17 +117,26 @@ export const api = {
   chat: (corps: { document: string; demande: string; historique?: Array<{ role: "utilisateur" | "assistant"; texte: string }> }, signal?: AbortSignal) =>
     appel<ReponseChat>("/api/ia/chat", { method: "POST", body: JSON.stringify(corps), signal }),
 
-  /** Jeton admin valide ? 204 si oui, 403 sinon (route légère, sans export). */
-  pingAdmin: (jetonAdmin: string) => appel<void>("/api/fiches/admin/ping", { headers: { "X-Surf-Admin": jetonAdmin } }),
+  /** Supprime une fiche (symptômes compris) : propriétaire seulement (cookie du compte, ou X-Appareil du créateur). */
+  supprimerSession: (id: string, appareil?: string) =>
+    appel<void>(`/api/fiches/sessions/${encodeURIComponent(id)}`, { method: "DELETE", headers: appareil ? { "X-Appareil": appareil } : {} }),
 
-  /** Passe une fiche non vérifiée (curl, MCP) en vérifiée. */
-  verifierFiche: (id: string, jetonAdmin: string) =>
-    appel<Session | void>(`/api/fiches/sessions/${encodeURIComponent(id)}/verifier`, { method: "POST", headers: { "X-Surf-Admin": jetonAdmin } }),
+  /** Passe une fiche non vérifiée (curl, MCP) en vérifiée. Admin seulement. */
+  verifierFiche: (id: string) =>
+    appel<Session | void>(`/api/fiches/sessions/${encodeURIComponent(id)}/verifier`, { method: "POST" }),
 
-  /** Export CSV (jeton admin, saisi dans /admin) : renvoie le texte du fichier. */
-  exportCsv: async (jetonAdmin: string, inclureNonVerifiees = false) => {
-    const r = await fetch(`${BASE}/api/fiches/export.csv${inclureNonVerifiees ? "?inclure=non_verifiees" : ""}`, { headers: { "X-Surf-Admin": jetonAdmin } });
-    if (!r.ok) throw new ErreurApi(r.status === 403 ? "Jeton admin refusé." : `Erreur ${r.status}`, r.status);
+  /** Export CSV (symptômes compris). Admin seulement : renvoie le texte du fichier. */
+  exportCsv: async (inclureNonVerifiees = false) => {
+    let r: Response;
+    try {
+      r = await fetch(`${BASE}/api/fiches/export.csv${inclureNonVerifiees ? "?inclure=non_verifiees" : ""}`);
+    } catch {
+      throw new ErreurApi("Pas de connexion au serveur.", 0);
+    }
+    if (!r.ok) {
+      const corps = await r.json().catch(() => ({}));
+      throw new ErreurApi(messageErreur(r.status, corps.error), r.status);
+    }
     return r.text();
   },
 };

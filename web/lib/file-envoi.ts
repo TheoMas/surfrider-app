@@ -1,6 +1,9 @@
 // File d'envoi hors ligne (IndexedDB via Dexie) : une fiche remplie sans réseau attend ici, avec son
 // client_uuid, et part au retour du réseau. L'API est idempotente par client_uuid : renvoyer une
 // fiche déjà reçue ne crée jamais de doublon.
+// Comptes : rien à ajouter. L'envoi (api.creerSession) est un fetch de même origine, donc avec le cookie de
+// session (credentials "same-origin" par défaut) : une fiche partie de la file au retour du réseau est
+// rattachée au compte connecté À CE MOMENT-LÀ (et à l'appareil par appareil_id, comme avant).
 "use client";
 import Dexie, { type EntityTable } from "dexie";
 import { api, ErreurApi } from "./api/navigateur";

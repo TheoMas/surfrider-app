@@ -153,3 +153,26 @@ export type ReponseChat = {
   ecartees: number;
   run?: { mode: "ia" | "dégradé"; reason: string | null; ms: number };
 };
+
+// ── Comptes (contrat comptes, section 3) ──
+export type Role = "surfeur" | "equipe" | "admin";
+/** Compte connecté, tel que /api/compte/moi le renvoie (jamais de hash, de jeton ni d'appareil_id). */
+export type Compte = { id: string; pseudo: string; role: Role; cree_le: string };
+
+/** Symptômes d'une fiche, visibles par leur seul auteur (historique). Forme tolérante : booléens + « autre », ou liste de clés. */
+export type SymptomesFiche = Record<string, boolean | string | null> | string[] | null;
+
+/** Fiche de l'historique du compte : fiche publique + ses symptômes éventuels. */
+export type FicheHistorique = Session & { symptomes?: SymptomesFiche };
+
+export type StatsPerso = {
+  sessions: number;
+  minutes: number;
+  spots: Array<{ id: string; nom: string; sessions: number }>;
+  pollutions: Record<string, number>;
+};
+
+export type Historique = { fiches: FicheHistorique[]; stats: StatsPerso };
+
+/** Ligne de /api/admin/comptes. */
+export type CompteAdmin = { id: string; pseudo: string; role: Role; cree_le: string; derniere_connexion: string | null; fiches: number };
