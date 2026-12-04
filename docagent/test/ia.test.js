@@ -108,6 +108,22 @@ test("rapport : chiffres des fiches vérifiées seulement, sans symptôme ni tex
   assert.equal(js.id, cavaliers.id);
 });
 
+test("rapport : l'appel exact du tableau de bord /admin (depuis = mois, format md) renvoie le Markdown", async () => {
+  // web/components/admin/TableauDeBord.tsx : { depuis: <input type="month">, spots: [spot], format: "md" }
+  const r = await post("/api/ia/rapport", { depuis: "2026-11", spots: ["anglet-les-cavaliers"], format: "md" });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type"), /text\/markdown/);
+  const texte = await r.text();
+  assert.match(texte, /^# Rapport Surfrider du 2026-11-01/);
+  assert.match(texte, /\| Les Cavaliers \| Anglet \| 2 \|/, "les 2 fiches vérifiées de novembre");
+  const id = r.headers.get("x-rapport-id");
+  const exp = await fetch(`${base}/api/ia/reports/${id}/export?format=md`, { headers: { "X-Forwarded-For": ip() } });
+  assert.equal(await exp.text(), texte, "le même rapport reste exportable");
+  assert.equal((await post("/api/ia/rapport", { depuis: "novembre" })).status, 400);
+  assert.equal((await post("/api/ia/rapport", { du: "2026-11-01", depuis: "2026-10" })).status, 400, "contradiction");
+  assert.equal((await post("/api/ia/rapport", { format: "pdf" })).status, 400);
+});
+
 test("rapport : période vide → rapport par gabarit ; demandes invalides → 400", async () => {
   const vide = await (await post("/api/ia/rapport", { du: "2020-01-01", au: "2020-01-31" })).json();
   assert.equal(vide.chiffres.sessions, 0);

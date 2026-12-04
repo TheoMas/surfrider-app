@@ -6,7 +6,7 @@
 //     POST /api/ia/surf/session       récit libre → brouillon de fiche + relances (n'enregistre rien)
 //     POST /api/ia/verifier           multipart « fichier » (.txt .md .pdf .docx, 10 Mo) → même flux que analyze
 //     POST /api/ia/fiabilite          { text } → Info ou intox : score, critères, incertitude
-//     POST /api/ia/rapport            { du?, au?, spots? } → rapport Surfrider depuis les fiches (export : reports/:id/export)
+//     POST /api/ia/rapport            { du?|depuis?, au?, spots?, format? } → rapport Surfrider depuis les fiches (JSON, ou Markdown si format "md")
 //     POST /api/ia/chat               { document, demande, historique? } → réponse + modifications avant/après (jamais appliquées)
 //     GET  /api/ia/reports/:id/export?format=md|json
 //     GET  /api/ia/status · GET /api/ia/knowledge?q= · POST /api/ia/reset (jeton admin)
@@ -188,19 +188,30 @@ app.post("/api/ia/fiabilite", fiabiliser, async (req, res) => {
 });
 
 // Rapport Surfrider : chiffres calculés sur les fiches vérifiées, rédaction par le modèle (ou par gabarit).
+// « depuis » : synonyme de « du » (mois AAAA-MM accepté), envoyé par le tableau de bord /admin du front.
+// « format: "md" » : la réponse est le Markdown de CE rapport (gardé aussi pour /api/ia/reports/:id/export).
+const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ");
 const RapportInput = z.object({
-  du: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ").optional(),
-  au: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date au format AAAA-MM-JJ").optional(),
+  du: DATE.optional(),
+  depuis: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, "mois AAAA-MM ou date AAAA-MM-JJ")
+    .transform((d) => (d.length === 7 ? `${d}-01` : d)).optional(), // <input type="month"> : 1er du mois
+  au: DATE.optional(),
   spots: z.array(z.string().max(80)).max(50).optional(),
-}).strict().refine((r) => !(r.du && r.au) || r.du <= r.au, { message: "« du » doit précéder « au »", path: ["au"] });
+  format: z.enum(["json", "md"]).optional(),
+}).strict()
+  .refine((r) => !(r.du && r.depuis) || r.du === r.depuis, { message: "« du » et « depuis » se contredisent", path: ["depuis"] })
+  .transform(({ depuis, du, ...r }) => ({ ...r, du: du ?? depuis }))
+  .refine((r) => !(r.du && r.au) || r.du <= r.au, { message: "« du » doit précéder « au »", path: ["au"] });
 
 app.post("/api/ia/rapport", rapporter, async (req, res) => {
   const v = RapportInput.safeParse(req.body && typeof req.body === "object" ? req.body : {});
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
   const inconnus = (v.data.spots ?? []).filter((id) => !db.spotExiste(id));
   if (inconnus.length) return res.status(400).json({ error: "Spot inconnu.", details: inconnus });
-  const rapport = publicFiche(await genererRapport(db, { ...v.data, signal: annulable(res) }));
+  const { format, ...filtres } = v.data;
+  const rapport = publicFiche(await genererRapport(db, { ...filtres, signal: annulable(res) }));
   keepReport(rapport); // l'export reprend CE rapport, sans le régénérer
+  if (format === "md") return res.set("X-Rapport-Id", rapport.id).type("text/markdown; charset=utf-8").send(rapportMarkdown(rapport));
   res.json(rapport);
 });
 
