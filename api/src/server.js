@@ -8,6 +8,7 @@
 //     /analyze /verifier /reports/:id/export /knowledge   DocAgent → documents/routes.js
 //     /fiabilite (Info ou intox), /chat (assistant), /status, /reset   → documents/routes.js
 //     /surf/session                récit → brouillon de fiche → surf/routes.js
+//     /agent                       assistant du site (bulle), client du serveur MCP → mcp/agent-site.js
 //     /rapport                     rapport Surfrider → fiches/routes.js
 // Le site (pages, /docagent → /admin/documents) est servi par Next : un navigateur qui arrive ici sur une
 // autre adresse reçoit un 404 JSON court.
@@ -25,6 +26,7 @@ import { surfRouter } from "./surf/routes.js";
 import { demarrerConditions } from "./surf/meteo.js";
 import { terminalRouter, estTerminal, horsTerminal } from "./terminal/terminal.js";
 import { mcpHandler } from "./mcp/mcp-http.js";
+import { agentRouter } from "./mcp/agent-site.js";
 import { creerComptes, poserCookie, lireCookie, COMPTE_MAITRE } from "./comptes/comptes.js";
 import { compteRouter, adminComptesRouter } from "./comptes/routes.js";
 
@@ -62,6 +64,7 @@ const fiabiliser = surGpu("vérification de fiabilité");
 const rapporter = surGpu("rapport");
 const discuter = surGpu("assistant");
 const remplir = guard(limits.surf); // récit → fiche (web et MCP)
+const agir = guard(limits.agent); // assistant du site (bulle) : ses outils réservent ensuite leurs propres places
 const limiteConnexion = guard(limits.connexion); // SURF_RATE_CONNEXION : connexion, changement de mot de passe, suppression
 const limiteInscription = guard(limits.inscription); // SURF_RATE_INSCRIPTION
 
@@ -81,6 +84,7 @@ app.use("/api/ia", surfRouter({ db, limite: remplir }));
 app.use("/api/ia", fiabiliteRouter({ limite: fiabiliser }));
 app.use("/api/ia", rapportRouter({ db, limite: rapporter }));
 app.use("/api/ia", assistantRouter({ limite: discuter }));
+app.use("/api/ia", agentRouter({ db, kb, limite: agir, limites: { enregistrer, surf: remplir, fiabilite: fiabiliser } }));
 app.use("/api", (req, res) => res.status(404).json({ error: "Route inconnue." }));
 // Hors /api (navigateur sur /, ancienne page /docagent…) : le site est servi par Next, pas ici.
 app.use((req, res) => res.status(404).json({ error: "Rien ici : c'est l'API de Surfrider App." }));

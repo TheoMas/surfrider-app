@@ -211,6 +211,12 @@ export function limitsFromEnv() {
       perIp: 3,
       global: 50,
     },
+    agent: {
+      name: "assistant du site",
+      rate: parseRate(env.SURF_RATE_AGENT, "40/15m"),
+      perIp: 1,
+      global: int(env.SURF_MAX_AGENT, 6),
+    },
     light: { name: "requêtes", rate: parseRate(env.SURF_RATE_LIGHT, "120/1m"), perIp: 20, global: 500 },
     // Comptes : connexion (et tout ce qui vérifie un mot de passe), inscription. Comptés à chaque essai.
     connexion: { name: "connexion", rate: parseRate(env.SURF_RATE_CONNEXION, "10/15m"), perIp: 3, global: 100 },

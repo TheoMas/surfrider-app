@@ -21,6 +21,8 @@ import { T } from "@/components/i18n/T";
 import { dateLongueEn, libelleL, type Cle } from "@/lib/i18n";
 import { useLangue, useT } from "@/lib/i18n/client";
 
+const CLE_FICHE_ASSISTANT = "sf-fiche-assistant"; // même clé que components/bulle/PanneauAssistant
+
 type Etape = "recit" | "fiche" | "apercu" | "envoyee";
 type Formulaire = Required<Pick<NouvelleSession, "spot_id" | "date">> & Omit<NouvelleSession, "spot_id" | "date" | "source" | "client_uuid" | "appareil_id">;
 
@@ -76,8 +78,20 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
   const EXEMPLE = t("saisie.exemple");
 
   // Spots du serveur, ou ceux gardés dans le téléphone si le réseau manque.
+  // Fiche préparée par l'assistant du site (« Modifier dans le formulaire ») : reprise une fois, puis oubliée.
   useEffect(() => {
-    chargerSpots().then(setSpots);
+    chargerSpots().then((s) => {
+      setSpots(s);
+      let reprise: Partial<Formulaire> | null = null;
+      try {
+        reprise = JSON.parse(sessionStorage.getItem(CLE_FICHE_ASSISTANT) ?? "null");
+        sessionStorage.removeItem(CLE_FICHE_ASSISTANT);
+      } catch { /* navigation privée ou contenu illisible */ }
+      if (reprise?.spot_id) {
+        setForm({ ...VIDE, ...reprise, frequentation: reprise.frequentation ?? {}, produits: reprise.produits ?? [], pollution: reprise.pollution ?? {} });
+        setEtape("fiche");
+      }
+    });
   }, []);
 
   /** Récit → brouillon. L'IA de l'API si elle répond, sinon le téléphone (heuristiques, sans réseau). */

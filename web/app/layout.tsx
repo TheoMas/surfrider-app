@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Montserrat } from "next/font/google";
 import { SerwistProvider } from "@serwist/next/react";
@@ -7,6 +8,7 @@ import { PiedDePage } from "@/components/coquille/PiedDePage";
 import { SCRIPT_THEME } from "@/components/coquille/liens";
 import { SCRIPT_LANGUE } from "@/lib/i18n";
 import { T } from "@/components/i18n/T";
+import { BulleAssistant } from "@/components/bulle/BulleAssistant";
 import "./globals.css";
 
 // Deux familles seulement (design system Surfrider) : Bebas Neue 400 pour H1/H2, Montserrat 400 et 700 pour
@@ -45,6 +47,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <IndicateurReseau />
           <main id="contenu" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
           <PiedDePage />
+          {/* usePathname (bulle absente de /assistant) : hors du rendu statique, d'où le Suspense. */}
+          <Suspense fallback={null}><BulleAssistant /></Suspense>
         </SerwistProvider>
       </body>
     </html>

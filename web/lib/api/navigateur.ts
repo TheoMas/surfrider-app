@@ -4,7 +4,7 @@
 // visiteur : Next n'écrit jamais de fiche côté serveur.
 // Comptes : le cookie de session (surf_session, HttpOnly) part tout seul avec chaque appel, car ils sont sur la
 // même origine (credentials "same-origin" par défaut). Plus aucun jeton admin dans le navigateur.
-import type { Brouillon, Fiabilite, NouvelleSession, ReponseChat, Session, Spot, SpotDetail, Stats } from "./types";
+import type { Brouillon, Fiabilite, MessageAgent, NouvelleSession, ReponseAgent, ReponseChat, Session, Spot, SpotDetail, Stats } from "./types";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
@@ -116,6 +116,10 @@ export const api = {
   /** Assistant : réponse + modifications proposées (avant/après), jamais appliquées par le serveur. */
   chat: (corps: { document: string; demande: string; historique?: Array<{ role: "utilisateur" | "assistant"; texte: string }> }, signal?: AbortSignal) =>
     appel<ReponseChat>("/api/ia/chat", { method: "POST", body: JSON.stringify(corps), signal }),
+
+  /** Assistant du site (bulle) : choisit et appelle les outils du site, renvoie réponse et cartes. N'enregistre rien. */
+  agent: (corps: { messages: MessageAgent[]; langue: "fr" | "en"; page: string; aujourdhui: string }, signal?: AbortSignal) =>
+    appel<ReponseAgent>("/api/ia/agent", { method: "POST", body: JSON.stringify(corps), signal: signal ?? AbortSignal.timeout(90_000) }),
 
   /** Supprime une fiche (symptômes compris) : propriétaire seulement (cookie du compte, ou X-Appareil du créateur). */
   supprimerSession: (id: string, appareil?: string) =>

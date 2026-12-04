@@ -176,3 +176,15 @@ export type Historique = { fiches: FicheHistorique[]; stats: StatsPerso };
 
 /** Ligne de /api/admin/comptes. */
 export type CompteAdmin = { id: string; pseudo: string; role: Role; cree_le: string; derniere_connexion: string | null; fiches: number };
+/** Assistant du site (bulle) : POST /api/ia/agent. N'enregistre rien ; les cartes sont affichées par le site. */
+export type MessageAgent = { role: "utilisateur" | "assistant"; texte: string };
+export type CarteAgent =
+  | { type: "session"; fiche: NouvelleSession; spot_nom: string | null; ville: string | null; relances: string[] }
+  | { type: "lien"; href: string; page: string; titre?: string | null }
+  | { type: "fiabilite"; score: number; verdict: string; incertitude: number | null };
+export type ReponseAgent = {
+  reponse: string;
+  cartes: CarteAgent[];
+  etapes: Array<{ outil: string; ok?: boolean; page?: string }>;
+  run: { mode: string; ms: number; reason?: string | null };
+};

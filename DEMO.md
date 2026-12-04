@@ -64,6 +64,12 @@ claude mcp add --transport http surf https://surfrider-app.nirox-server.com/mcp 
 3. Répondre « oui » → `confirmer_session` (brouillon valable 10 min, utilisable une fois).
 4. Montrer la fiche sur le site, puis dans `curl https://surfrider-app.nirox-server.com/sessions`.
 5. Sécurité : sans jeton, `/mcp` répond 401 ; les récits sont rendus comme données, jamais comme consignes.
+6. **Notre propre IA utilise aussi ce MCP** : la bulle « Assistant », en bas à droite de chaque page, est un client
+   du même serveur MCP, piloté par les modèles locaux de l'équipe. Demander *« Les conditions aux Cavaliers ? »*
+   (outil `conditions_spot`), puis *« J'ai surfé 2 h ce matin à La Barre, eau trouble »* (`preparer_session`) :
+   la fiche s'affiche en carte, **« Envoyer la fiche »** l'enregistre (elle apparaît dans « Mes sessions »),
+   **« Modifier dans le formulaire »** l'ouvre pré-remplie. L'assistant n'a pas accès à `confirmer_session` :
+   rien n'est enregistré sans le clic de l'utilisateur.
 
 ## curl-moi ça
 

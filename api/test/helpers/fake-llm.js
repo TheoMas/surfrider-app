@@ -57,7 +57,9 @@ export async function fakeLLM({ kind = "ollama", model, number = 7, bool = true,
       if (fake.delayMs) await new Promise((r) => setTimeout(r, fake.delayMs));
 
       const schema = kind === "llamacpp" ? body.response_format.json_schema.schema : body.format;
-      const content = fake.mode === "badjson" ? "ceci n'est pas du JSON" : JSON.stringify(sample(schema, { number, bool, text }));
+      // fake.script : réponses imposées, une par appel, dans l'ordre (puis retour à la réponse minimale).
+      const impose = fake.script?.length ? fake.script.shift() : null;
+      const content = fake.mode === "badjson" ? "ceci n'est pas du JSON" : JSON.stringify(impose ?? sample(schema, { number, bool, text }));
       const chunks = content.match(/.{1,12}/gs) ?? [""];
 
       if (kind === "ollama") {
