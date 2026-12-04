@@ -98,6 +98,7 @@ Deux préfixes. **`/api/fiches`** : les données, jamais de modèle d'IA, répon
 | POST | `/api/ia/verifier` | même analyse pour un fichier (.txt, .md, .pdf, .docx) |
 | POST | `/api/ia/fiabilite` | Info ou intox : score, critères, incertitude |
 | POST | `/api/ia/chat` | assistant documentaire |
+| POST | `/api/ia/agent` | assistant du site (bulle) : outils du serveur MCP choisis par le modèle local, n'enregistre rien |
 | POST | `/api/ia/rapport` | rapport Surfrider à partir des fiches |
 | GET | `/api/ia/reports/:id/export` | export Markdown ou JSON d'un rapport |
 | GET | `/api/ia/status` | rôle de chaque agent et état des modèles |

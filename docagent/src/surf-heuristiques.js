@@ -22,7 +22,7 @@ const iso = (d) => (Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 
 export const LANGUES = ["fr", "en", "es", "pt", "ar"];
 const MOTS = {
   fr: /\b(le|la|les|de|des|et|ce|matin|hier|eau|avec|surfeurs?|heures?|aujourd'?hui|une?|je|j'ai|il y avait|plage)\b/g,
-  en: /\b(the|and|this|morning|yesterday|water|with|surfers?|hours?|today|i|was|were|there|beach|lots|about|some)\b/g,
+  en: /\b(the|and|this|morning|yesterday|water|with|surfers?|hours?|today|i|was|were|there|beach|lots|about|some|is|it|that|you|your|my|what|where|how|can|near|does)\b/g,
   es: /\b(el|los|las|y|esta|manana|ayer|agua|con|hoy|yo|habia|playa|unos?|muchas?|surfee|llevaba)\b/g,
   pt: /\b(o|os|as|e|hoje|ontem|agua|com|eu|havia|praia|uns|umas?|muito|muita|surfei|na|no|em|de manha)\b/g,
 };

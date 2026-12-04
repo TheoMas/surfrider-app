@@ -180,6 +180,12 @@ export function limitsFromEnv() {
       perIp: 3,
       global: 50,
     },
+    agent: {
+      name: "assistant du site",
+      rate: parseRate(env.DOCAGENT_RATE_AGENT, "40/15m"),
+      perIp: 1,
+      global: int(env.DOCAGENT_MAX_AGENT, 6),
+    },
     light: { name: "requêtes", rate: parseRate(env.DOCAGENT_RATE_LIGHT, "120/1m"), perIp: 20, global: 500 },
   };
 }

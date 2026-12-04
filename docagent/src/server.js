@@ -19,15 +19,16 @@ import { fileURLToPath } from "node:url";
 import { runPipeline, DEFAULT_AGENTS, ROLES } from "./orchestrator.js";
 import { lireDocument, DocumentRefuse } from "./documents.js";
 import { toJSON, toMarkdown } from "./export.js";
-import { aiStatus, installedModels, resetAI, warmUp, startHealthMonitor, probeAll } from "./llm.js";
+import { aiStatus, installedModels, resetAI, warmUp, startHealthMonitor, probeAll, withMetrics, AIUnavailable } from "./llm.js";
 import { KnowledgeBase } from "./rag.js";
 import { remplirFiche, SurfSessionInput } from "./surf.js";
 import { guard, limitsFromEnv, requireAdmin, publicStatus, publicReport, publicEvent, publicFiche, publicModels, isPublic, trustProxy, corsOrigin } from "./guard.js";
 import { openDb } from "./db.js";
 import { fichesRouter, chargerSessionsDemo } from "./fiches.js";
-import { terminalRouter, estTerminal, horsTerminal } from "./terminal.js";
+import { terminalRouter, estTerminal, horsTerminal, site } from "./terminal.js";
 import { demarrerConditions } from "./meteo.js";
 import { mcpHandler } from "./mcp-http.js";
+import { AgentInput, agirSurLeSite, reponseSansModele } from "./agent-site.js";
 import { genererRapport, rapportMarkdown } from "./rapport.js";
 import { chatDocument, ChatInput } from "./assistant.js";
 import { z } from "zod";
@@ -79,6 +80,9 @@ const fiabiliser = surGpu("vérification de fiabilité");
 const rapporter = surGpu("rapport");
 const discuter = surGpu("assistant");
 const remplir = guard(limits.surf); // récit → fiche (web et MCP)
+// Assistant du site (bulle) : son propre débit et ses propres places ; ses outils réservent ensuite les leurs
+// (fiche, fiabilité), comme les appels MCP.
+const agir = guard(limits.agent);
 /** Pipeline pour curl /verifier : même chemin que /api/ia/analyze, rapport public gardé pour l'export. */
 const analyser = async (texte, { onEvent, signal } = {}) => {
   const report = publicReport(await runPipeline(texte, { kb, signal, onEvent: (e) => onEvent?.(publicEvent(e)) }));
@@ -228,6 +232,24 @@ app.post("/api/ia/chat", discuter, async (req, res) => {
   const v = ChatInput.safeParse(req.body);
   if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
   res.json(publicFiche(await chatDocument({ ...v.data, signal: annulable(res) })));
+});
+
+// Assistant du site : demande en langage naturel → outils du serveur MCP (lecture, préparation) → réponse
+// et cartes (fiche à envoyer, liens). N'enregistre rien : l'envoi d'une fiche reste un clic de l'utilisateur.
+app.post("/api/ia/agent", agir, async (req, res) => {
+  const v = AgentInput.safeParse(req.body);
+  if (!v.success) return res.status(400).json({ error: "Demande invalide.", details: erreurs(v.error) });
+  const signal = annulable(res);
+  try {
+    const { result } = await withMetrics("assistant", () => agirSurLeSite({
+      db, kb, ip: req.ip, siteUrl: site(req), signal, entree: v.data,
+      limites: { enregistrer, surf: remplir, fiabilite: fiabiliser },
+    }), signal);
+    res.json(publicFiche(result));
+  } catch (e) {
+    if (!(e instanceof AIUnavailable)) throw e;
+    res.json(reponseSansModele(v.data.langue, e.message));
+  }
 });
 
 app.get("/api/ia/reports/:id/export", (req, res) => {
