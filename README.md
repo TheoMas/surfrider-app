@@ -60,7 +60,7 @@ mode hors ligne : [web/README.md](web/README.md).
 | Info ou intox ? | [section Info ou intox](#info-ou-intox--démonstration-et-présentation) : site, démonstration sur 3 exemples, présentation |
 | IA qu'à demander | [section MCP](#brancher-un-assistant-dia-mcp) ; jeton de test dans le formulaire de rendu |
 | curl-moi ça | [section Version terminal](#version-terminal-curl) |
-| Frugal AI | [fiche technique](FICHE-FRUGAL.md), [tester hors connexion](#frugal-ai--tester-hors-connexion), vidéo dans le formulaire de rendu ([script](VIDEO-FRUGAL.md)) |
+| Frugal AI | [fiche technique](FICHE-FRUGAL.md), [tester hors connexion](#frugal-ai--tester-hors-connexion), vidéo dans le formulaire de rendu |
 
 ## DocAgent : vérifier et améliorer un document
 
