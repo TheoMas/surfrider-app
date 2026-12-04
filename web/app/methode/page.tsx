@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { T } from "@/components/i18n/T";
 
 export const metadata: Metadata = {
   title: "Méthode",
@@ -36,8 +37,8 @@ export default function Methode() {
       <header className="space-y-s3">
         <h1 className="sf-h1">Méthode et données</h1>
         <p className="sf-texte">
-          Ce que l&apos;appli collecte, pourquoi, combien de temps, et comment l&apos;IA est utilisée. Sans compte, sans
-          publicité, sans pisteur.
+          Ce que l&apos;appli collecte, pourquoi, combien de temps, et comment l&apos;IA est utilisée. Compte facultatif,
+          sans publicité, sans pisteur.
         </p>
       </header>
 
@@ -62,10 +63,26 @@ export default function Methode() {
         <p>
           Otites, gastro-entérites et irritations de la peau sont des <strong>données de santé</strong> (RGPD, article 9).
           Elles ne sont jamais dans la fiche : elles se déclarent à part, seulement depuis l&apos;appareil qui a créé la
-          fiche, avec une case de consentement non cochée par défaut. Elles ne s&apos;affichent nulle part en public :
+          fiche ou depuis le compte qui l&apos;a envoyée, avec une case de consentement non cochée par défaut. Elles ne s&apos;affichent nulle part en public :
           seul l&apos;export réservé à Surfrider les contient.
         </p>
       </Section>
+
+      {/* Comptes : textes bilingues (clés compte.methode.*), comme le reste des pages de compte. */}
+      <section id="comptes" aria-labelledby="comptes-titre" className="scroll-mt-s5 space-y-s3">
+        <h2 id="comptes-titre" className="sf-h3"><T k="compte.methode.titre" /></h2>
+        <div className="space-y-s3 sf-texte">
+          <p><T k="compte.methode.intro" /></p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li><T k="compte.methode.stocke" /></li>
+            <li><T k="compte.methode.pasEmail" /></li>
+            <li><T k="compte.methode.cookie" /></li>
+          </ul>
+          <p>
+            <T k="compte.methode.supprimer" /> <Link href="/compte"><T k="compte.nav.monCompte" /></Link>.
+          </p>
+        </div>
+      </section>
 
       <Section titre="Combien de temps">
         <p>
@@ -175,9 +192,9 @@ export default function Methode() {
           </li>
           <li>
             « Vérifier » a deux sens. Dans le navigateur, <a href="/verifier">Info ou intox</a> évalue un texte collé
-            (score, incertitude, explication) ; dans un terminal, <code className="break-all">curl -F fichier=@rapport.pdf https://surfrider-app.nirox-server.com/verifier</code>
-            vérifie un document entier,
-            comme la page <a href="/docagent">Vérifier un document</a>.
+            (score, incertitude, explication) ; dans un terminal, <code className="break-all">curl -H &quot;Authorization: Bearer &lt;jeton&gt;&quot; -F fichier=@rapport.pdf https://surfrider-app.nirox-server.com/verifier</code>
+            vérifie un document entier, comme la page Vérifier un document de l&apos;espace équipe : ces deux
+            accès sont réservés aux comptes équipe et admin.
           </li>
           <li>Les coordonnées des spots sont approchées, à quelques centaines de mètres.</li>
           <li>Les conditions affichées peuvent avoir jusqu&apos;à 30 minutes de retard ; leur heure est toujours indiquée.</li>

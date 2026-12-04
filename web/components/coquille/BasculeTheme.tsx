@@ -9,7 +9,7 @@ const lire = (): Theme => (document.documentElement.dataset.theme === "dark" ? "
 function abonner(rappel: () => void) {
   const obs = new MutationObserver(rappel);
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  // Autre onglet (web ou /docagent) : on suit son choix.
+  // Autre onglet : on suit son choix.
   const surStockage = (e: StorageEvent) => {
     if (e.key === CLE_THEME && (e.newValue === "dark" || e.newValue === "light")) document.documentElement.dataset.theme = e.newValue;
   };
@@ -21,7 +21,7 @@ function abonner(rappel: () => void) {
 }
 
 /**
- * Bouton lune/soleil, identique à celui de /docagent. Nom fixe « Thème sombre », état porté par aria-pressed.
+ * Bouton lune/soleil. Nom fixe « Thème sombre », état porté par aria-pressed.
  * Le thème initial est posé avant le rendu par SCRIPT_THEME (layout) ; les icônes s'affichent en CSS
  * (tokens.css), donc pas d'écart d'hydratation.
  */

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SectionSymptomes } from "@/components/sessions/FormSymptomes";
+import { ActionsProprietaire } from "@/components/sessions/ActionsProprietaire";
 import { BadgeStatut } from "@/components/sessions/CarteSession";
 import { ConditionsSpot } from "@/components/ConditionsSpot";
 import * as serveur from "@/lib/api/serveur";
@@ -88,7 +88,7 @@ async function Fiche({ params }: { params: PageProps<"/sessions/[id]">["params"]
         </section>
       )}
 
-      {s.source !== "demo" && <SectionSymptomes sessionId={s.id} />}
+      <ActionsProprietaire sessionId={s.id} demo={s.source === "demo"} />
     </article>
   );
 }

@@ -1,5 +1,8 @@
 // Graphiques du tableau de bord, en SVG dessiné à la main (aucune bibliothèque : frugalité).
 // Couleurs du design system : bleu pour la mesure, marine pour le texte, corail jamais en surface.
+// Les couleurs des séries passent par les rôles (texte, avertissement) : visibles en thème clair comme sombre.
+"use client";
+import { useT } from "@/lib/i18n/client";
 
 /** Barres verticales : une valeur par période (ex. heures dans l'eau par mois). */
 export function BarresVerticales({ donnees, unite, titre }: { donnees: Array<{ etiquette: string; valeur: number }>; unite: string; titre: string }) {
@@ -9,7 +12,7 @@ export function BarresVerticales({ donnees, unite, titre }: { donnees: Array<{ e
   return (
     <figure>
       <svg viewBox={`0 0 ${L} ${H}`} className="h-auto w-full" role="img" aria-label={`${titre} : ${donnees.map((d) => `${d.etiquette} ${d.valeur} ${unite}`).join(", ")}`}>
-        <line x1={marge} x2={L} y1={H - bas} y2={H - bas} stroke="var(--sf-navy-20)" />
+        <line x1={marge} x2={L} y1={H - bas} y2={H - bas} stroke="var(--sf-border)" />
         {donnees.map((d, i) => {
           const h = ((H - bas - 20) * d.valeur) / max;
           const x = marge + i * largeur + largeur * 0.15;
@@ -29,9 +32,15 @@ export function BarresVerticales({ donnees, unite, titre }: { donnees: Array<{ e
 
 /** Barres horizontales empilées : par spot, les signalements de chaque type de pollution. */
 export function PollutionParSpot({ lignes }: { lignes: Array<{ nom: string; dechets: number; eau_trouble: number; odeur: number; mousse_ou_irisation: number }> }) {
-  const types = [["dechets", "Déchets", "var(--sf-navy)"], ["eau_trouble", "Eau trouble", "var(--sf-blue)"], ["odeur", "Odeur", "var(--sf-sky)"], ["mousse_ou_irisation", "Mousse, irisation", "var(--sf-abyss)"]] as const;
+  const t = useT();
+  const types = [
+    ["dechets", t("pollution.dechets"), "var(--sf-text)"],
+    ["eau_trouble", t("pollution.eau_trouble"), "var(--sf-blue)"],
+    ["odeur", t("pollution.odeur"), "var(--sf-sky)"],
+    ["mousse_ou_irisation", t("pollution.mousse_ou_irisation"), "var(--sf-warn)"],
+  ] as const;
   const max = Math.max(1, ...lignes.map((l) => types.reduce((t, [k]) => t + l[k], 0)));
-  if (!lignes.length) return <p className="sf-small">Aucune pollution signalée sur la période.</p>;
+  if (!lignes.length) return <p className="sf-small">{t("admin.tdb.aucunePollution")}</p>;
   return (
     <figure className="space-y-s2">
       <ul className="flex flex-wrap gap-s3 sf-micro" aria-hidden>
@@ -52,7 +61,7 @@ export function PollutionParSpot({ lignes }: { lignes: Array<{ nom: string; dech
           );
         })}
       </ul>
-      <figcaption className="sf-micro text-texte-doux">Signalements de pollution par spot (nombre de sessions)</figcaption>
+      <figcaption className="sf-micro text-texte-doux">{t("admin.tdb.legendePollution")}</figcaption>
     </figure>
   );
 }

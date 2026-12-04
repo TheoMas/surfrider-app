@@ -5,6 +5,7 @@
 // le serveur ne garde ni le document ni l'échange.
 import { useRef, useState } from "react";
 import { api } from "@/lib/api/navigateur";
+import { useCompte } from "@/lib/api/compte";
 import type { Modification, ReponseChat } from "@/lib/api/types";
 import { ErreurIa, lireErreur, useAttente } from "@/components/verifier/ErreurIa";
 
@@ -99,10 +100,13 @@ function Import({ onPret }: { onPret: (texte: string, nom: string) => void }) {
   );
 }
 
+// Vérification de documents (DocAgent) : réservée à l'équipe et à l'admin, le lien n'est montré qu'à eux.
 function LienDocagent() {
+  const { compte } = useCompte();
+  if (compte?.role !== "equipe" && compte?.role !== "admin") return null;
   return (
     <p className="sf-small text-texte-doux">
-      Un PDF ou un DOCX à vérifier ? <a href="/docagent/">Vérifier un document</a> (analyse complète : fautes, cohérence, structure, fiabilité).
+      Un PDF ou un DOCX à vérifier ? <a href="/admin/documents">Vérifier un document</a> (analyse complète : fautes, cohérence, structure, fiabilité).
     </p>
   );
 }
