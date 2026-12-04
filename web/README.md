@@ -1,12 +1,14 @@
-# web : front Next.js de l'appli Surfrider
+# web : le site de Surfrider App
 
-Next.js 16 (App Router, Cache Components), React 19, Tailwind 4. Le front ne porte que l'interface :
-toutes les données viennent de DocAgent (`/api/fiches`, `/api/ia`), voir [docagent/README.md](../docagent/README.md).
+Next.js 16 (App Router, Cache Components), React 19, Tailwind 4. Le site ne porte que l'interface et la
+PWA : toutes les données viennent de DocAgent (`/api/fiches`, `/api/ia`). Présentation, architecture,
+contrat d'API et démarrage : [README racine](../README.md) ; fonctionnement de DocAgent :
+[docagent/README.md](../docagent/README.md).
 
 ## Démarrer en local
 
 ```bash
-cd docagent && PORT=3001 npm start          # API (mode sans IA si on n'est pas sur le tailnet)
+cd docagent && PORT=3001 npm start          # API (heuristiques sans IA si aucun modèle n'est joignable)
 cd web && cp .env.example .env.local && npm run dev   # http://localhost:3000
 ```
 
@@ -18,6 +20,8 @@ cd web && cp .env.example .env.local && npm run dev   # http://localhost:3000
 | `/session/nouvelle` | récit libre → fiche (IA de DocAgent, ou heuristiques dans le téléphone sans réseau), relances, fiche en puces, aperçu et confirmation, envoi ou mise en file |
 | `/sessions`, `/sessions/[id]` | mes sessions (identifiant d'appareil) et fiches en attente ; fiche détaillée, déclaration de symptômes avec consentement |
 | `/spots`, `/spots/[id]` | carte MapLibre (fonds OpenStreetMap) et tableau ; conditions, qualité officielle, pollution signalée, dernières sessions |
+| `/verifier` | Info ou intox : coller un texte, score, critères, incertitude |
+| `/assistant` | assistant documentaire : import de fichier, questions, modifications à valider, export |
 | `/admin` | tableau de bord Surfrider derrière le jeton admin : chiffres clés, graphiques SVG, filtres, export CSV, rapport (`/api/ia/rapport`, piste IA) |
 | `/methode` | données collectées, santé, durée, IA, sources, limites, mesures de frugalité |
 | `/~offline` | repli du service worker quand une page n'est pas en cache |
@@ -38,7 +42,7 @@ cd web && cp .env.example .env.local && npm run dev   # http://localhost:3000
 | `lib/api/types.ts` | contrat de l'API (sérialiseur public de DocAgent : jamais `appareil_id` ni `client_uuid`) |
 | `lib/appareil.ts` | identifiant anonyme de l'appareil (« mes sessions »), stocké dans le navigateur |
 | `instrumentation-node.ts` | lit le secret `surf_internal_token` ; refuse de démarrer en production s'il manque |
-| `app/globals.css` | tokens et classes `sf-*` du design system Surfrider Foundation Europe |
+| `app/tokens.css`, `app/globals.css` | tokens `--sf-*` (source unique, thèmes clair et sombre ; copie servie par DocAgent sous `/docagent/tokens.css`) et classes `sf-*` |
 
 Règles : le navigateur fait toutes les écritures (jamais de server action qui crée une fiche) ; les lectures
 du rendu serveur se font à chaque requête dans un `<Suspense>` (jamais pendant le build).
