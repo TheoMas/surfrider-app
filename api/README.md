@@ -1,7 +1,8 @@
 # API de Surfrider App (surf-api)
 
 L'API (`api/`, container `surf-api`) est le service unique derrière Surfrider App : elle stocke les fiches
-de session et les comptes, sert l'API, la version terminal (curl) et le serveur MCP, et orchestre les agents d'IA. **DocAgent** désigne la vérification de documents par ces
+de session et les comptes, sert l'API (dont celle de la page « Vérifier un document », `/admin/documents`
+côté web), la version terminal (curl) et le serveur MCP, et orchestre les agents d'IA. **DocAgent** désigne la vérification de documents par ces
 agents (`src/documents/`), née du défi **DocAgent** (Quicky Prime) de la Nuit de l'Info 2026 ; l'API sert aussi
 **Info ou intox ?**, **IA qu'à demander** (MCP), **curl-moi ça** et **Copilote responsable** (mode sans IA).
 
@@ -108,7 +109,6 @@ npm start               # port 3000 par défaut ; PORT=3001 à côté du site Ne
 | `seed/spots.json` | les 22 spots, avec site officiel et qualité des eaux de baignade |
 | `seed/sessions-demo.json` | fiches de démonstration (badge « démo », hors export et rapport) |
 | `scripts/` | `doctor.js` (diagnostic), `rattacher-qualite.js` (qualité officielle des spots) |
-| `public/` | ancienne page `/docagent`, plus servie par l'API (remplacée par `/admin/documents` dans Next) |
 
 ## Comptes et rôles
 

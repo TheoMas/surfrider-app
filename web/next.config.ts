@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   // Image du container : un server.js autonome (.next/standalone/web/server.js), sans node_modules complet.
   output: "standalone",
   outputFileTracingRoot: racine,
+  // L'ancienne page /docagent (servie par l'API) est devenue /admin/documents : 308, anciens liens compris.
+  async redirects() {
+    return [
+      { source: "/docagent", destination: "/admin/documents", permanent: true },
+      { source: "/docagent/:chemin*", destination: "/admin/documents", permanent: true },
+    ];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

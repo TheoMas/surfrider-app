@@ -10,7 +10,7 @@ import { T } from "@/components/i18n/T";
 import "./globals.css";
 
 // Deux familles seulement (design system Surfrider) : Bebas Neue 400 pour H1/H2, Montserrat 400 et 700 pour
-// tout le reste : les mêmes graisses que les fichiers auto-hébergés de /docagent (api/public/fonts).
+// tout le reste.
 // next/font les télécharge au build et les sert avec l'appli : rien n'est chargé chez Google par le visiteur,
 // et elles restent disponibles hors ligne (PWA).
 const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // data-theme est posé par SCRIPT_THEME avant l'hydratation : React ne doit pas s'en étonner.
     <html lang="fr" className={`${bebas.variable} ${montserrat.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        {/* Thème avant le premier rendu (pas de flash) : même clé et même script que /docagent. */}
+        {/* Thème avant le premier rendu (pas de flash). */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
         {/* Langue (fr/en) avant le premier rendu, même principe que le thème. */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_LANGUE }} />
