@@ -6,206 +6,154 @@
   <title>Vérifier un document · Surfrider App</title>
   <meta name="description" content="Déposez un rapport, un article ou un compte rendu : des agents d'IA en vérifient la cohérence, la fiabilité et la langue. Rien n'est conservé.">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0273be">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="preload" href="./fonts/montserrat-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/bebas-neue-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Thème avant le premier rendu (pas de flash) : même clé et même script que le site (components/coquille/liens.ts).
+    (()=>{let t;try{t=localStorage.getItem("sf-theme")}catch{}if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t})()
+  </script>
+  <!-- Tokens, thème sombre et coquille commune : copie identique de web/app/tokens.css (source unique). -->
+  <link rel="stylesheet" href="./tokens.css">
   <style>
-    /* Polices auto-hébergées (OFL) : aucune requête vers Google, aucune adresse IP transmise à un tiers. */
+    /* Polices auto-hébergées (OFL) : aucune requête vers Google, aucune adresse IP transmise à un tiers.
+       Mêmes familles et graisses que le site (Bebas Neue 400, Montserrat 400 et 700). */
     @font-face { font-family: "Bebas Neue"; src: url("./fonts/bebas-neue-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Montserrat"; src: url("./fonts/montserrat-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Montserrat"; src: url("./fonts/montserrat-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
-    /* Design system « Surfrider Foundation Europe » : tokens repris tels quels (tokens.json). */
-    :root {
-      --sf-navy: #1a3047; --sf-blue: #0273be; --sf-coral: #f07143; --sf-sky: #9dceee;
-      --sf-mist: #eef8ff; --sf-white: #ffffff; --sf-abyss: #04162b; --sf-foam: #f6fbff;
-      --sf-navy-20: #1a304733;
-      --font-display: "Bebas Neue", "Arial Narrow", sans-serif;
-      --font-body: "Montserrat", Arial, sans-serif;
-      --space-1: 5px; --space-2: 10px; --space-3: 20px; --space-4: 30px; --space-5: 40px; --space-6: 60px; --space-7: 80px;
-      --radius-btn: 4px; --radius-pill: 100px; --radius-arch: 500px; --radius-wave: 1000px;
-      --container-max: 1400px; --text-column-max: 650px;
-      --tap: 44px;
-
-      /* Rôles, thème clair (charte) */
-      --color-bg: var(--sf-white);
-      --color-bg-soft: var(--sf-mist);
-      --color-surface: var(--sf-white);
-      --color-text: var(--sf-navy);
-      --color-text-muted: #3f5267;      /* 7.9:1 sur blanc, 7.3:1 sur brume */
-      --color-link: var(--sf-navy);
-      --color-action: var(--sf-blue);   /* texte blanc : 5.0:1 */
-      --color-action-text: var(--sf-white);
-      --color-action-hover: var(--sf-coral);
-      --color-action-hover-text: var(--sf-navy); /* variante a11y de la charte : 4.59:1 */
-      --color-border: var(--sf-navy-20);
-      --color-focus: var(--sf-navy);
-      --color-ok: #1b6e3c; --color-warn: #8a4b00; --color-bad: #b3261e;
-      --color-band: var(--sf-blue); --color-band-text: var(--sf-white);
-      color-scheme: light;
-    }
-    /* Thème sombre : la charte n'en a pas ; dérivé de sf-abyss et sf-navy, mêmes rôles, contrastes AA. */
-    :root[data-theme="dark"] {
-      --color-bg: var(--sf-abyss);
-      --color-bg-soft: #0a2139;
-      --color-surface: #0d2741;
-      --color-text: var(--sf-mist);       /* 16:1 sur abyss */
-      --color-text-muted: var(--sf-sky);  /* 10:1 sur abyss */
-      --color-link: var(--sf-sky);
-      --color-border: #9dceee40;
-      --color-focus: var(--sf-sky);
-      --color-ok: #7fd6a0; --color-warn: #f3b86b; --color-bad: #ff9b8f;
-      --color-band: var(--sf-navy); --color-band-text: var(--sf-white);
-      color-scheme: dark;
-    }
-
     /* Le widget (shadow DOM) lit ces variables : mêmes couleurs que la page, dans les deux thèmes. */
     doc-agent {
-      --da-bg: var(--color-surface); --da-fg: var(--color-text); --da-muted: var(--color-text-muted);
-      --da-line: var(--color-border); --da-accent: var(--color-action); --da-accent-text: var(--color-action-text);
-      --da-accent-hover: var(--color-action-hover); --da-accent-hover-text: var(--color-action-hover-text);
-      --da-soft: var(--color-bg-soft); --da-ok: var(--color-ok); --da-warn: var(--color-warn); --da-bad: var(--color-bad);
-      --da-focus: var(--color-focus); --da-radius: var(--radius-btn);
+      --da-bg: var(--sf-surface); --da-fg: var(--sf-text); --da-muted: var(--sf-text-muted);
+      --da-line: var(--sf-border); --da-accent: var(--sf-action); --da-accent-text: var(--sf-action-text);
+      --da-accent-hover: var(--sf-action-hover); --da-accent-hover-text: var(--sf-action-hover-text);
+      --da-soft: var(--sf-bg-soft); --da-ok: var(--sf-ok); --da-warn: var(--sf-warn); --da-bad: var(--sf-bad);
+      --da-focus: var(--sf-focus); --da-radius: var(--sf-radius-btn);
     }
 
-    *, *::before, *::after { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: var(--color-bg); color: var(--color-text); font: 400 16px/1.6 var(--font-body); }
-    @media (min-width: 1024px) { body { font-size: 17px; } }
-    a { color: var(--color-link); font-weight: 700; }
-    :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
-    .wrap { width: min(92%, var(--container-max)); margin: 0 auto; }
-    .skip { position: absolute; left: var(--space-2); top: -100px; background: var(--color-surface); color: var(--color-text); padding: var(--space-2) var(--space-3); z-index: 10; }
-    .skip:focus { top: var(--space-2); }
+    /* Remise à zéro minimale (le site a celle de Tailwind) : dans la couche base, sous la coquille. */
+    @layer base {
+      *, *::before, *::after { box-sizing: border-box; }
+      h1, h2, h3, p { margin: 0; }
+      button, input, textarea { font: inherit; }
+    }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    /* En-tête */
-    header.site { border-bottom: 1px solid var(--color-border); }
-    header.site .wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 64px; }
-    .brand { display: inline-flex; align-items: center; gap: .25em; min-height: var(--tap); font: 400 30px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; text-decoration: none; color: var(--color-text); }
-    .brand span { color: var(--color-action); }
-    :root[data-theme="dark"] .brand span { color: var(--sf-sky); }
-    .ghost { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 var(--space-3);
-      font: 700 15px/1.2 var(--font-body); color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-btn); cursor: pointer; text-decoration: none; transition: background-color .2s ease, border-color .2s ease; }
-    .ghost:hover { background: var(--color-bg-soft); border-color: var(--color-text-muted); }
-    .ghost:active { transform: translateY(1px); }
-    .ghost.icone { padding: 0; width: var(--tap); }
-    .ghost.icone .soleil, :root[data-theme="dark"] .ghost.icone .lune { display: none; }
-    :root[data-theme="dark"] .ghost.icone .soleil { display: block; }
-
     /* Titre */
-    .intro { padding: var(--space-5) 0 var(--space-4); }
-    h1 { font: 400 clamp(52px, 7vw, 85px)/0.95 var(--font-display); text-transform: uppercase; margin: 0 0 var(--space-3); max-width: 12ch; }
-    .lead { font-size: clamp(16px, 1.4vw, 19px); max-width: 56ch; margin: 0; color: var(--color-text-muted); }
-    h2 { font: 400 clamp(38px, 4.5vw, 55px)/1 var(--font-display); text-transform: uppercase; margin: 0 0 var(--space-3); }
-    h3 { font: 700 17px/1.3 var(--font-body); text-transform: uppercase; margin: 0; letter-spacing: .02em; }
+    .intro { padding: var(--sf-s5) 0 var(--sf-s4); }
+    .intro h1 { margin: 0 0 var(--sf-s3); max-width: 12ch; }
+    .lead { font-size: clamp(16px, 1.4vw, 19px); max-width: 56ch; color: var(--sf-text-muted); }
+    main h2 { margin: 0 0 var(--sf-s3); }
 
     /* Outil : dépôt à gauche, texte à droite, sur fond brume */
-    .outil { background: var(--color-bg-soft); padding: var(--space-5) 0 var(--space-6); }
-    .outil .grille { display: grid; gap: var(--space-5); grid-template-columns: 1fr; }
+    .outil { background: var(--sf-bg-soft); padding: var(--sf-s5) 0 var(--sf-s6); }
+    .outil .grille { display: grid; gap: var(--sf-s5); grid-template-columns: 1fr; }
     @media (min-width: 1024px) { .outil .grille { grid-template-columns: 5fr 7fr; align-items: start; } }
-    .depot { position: relative; display: grid; place-items: center; text-align: center; gap: var(--space-3);
-      min-height: 300px; padding: var(--space-6) var(--space-4) var(--space-4);
-      background: var(--color-surface); border: 2px dashed var(--color-border);
-      border-radius: var(--radius-arch) var(--radius-arch) var(--radius-btn) var(--radius-btn); /* arche de la charte */
+    .depot { position: relative; display: grid; place-items: center; text-align: center; gap: var(--sf-s3);
+      min-height: 300px; padding: var(--sf-s6) var(--sf-s4) var(--sf-s4);
+      background: var(--sf-surface); border: 2px dashed var(--sf-border);
+      border-radius: 500px 500px var(--sf-radius-btn) var(--sf-radius-btn); /* arche de la charte */
       transition: border-color .2s ease, background-color .2s ease; }
-    .depot.survol { border-color: var(--color-action); border-style: solid; background: var(--color-bg); }
-    .depot p { margin: 0; }
-    .depot .formats { font-size: 14px; color: var(--color-text-muted); }
+    .depot.survol { border-color: var(--sf-action); border-style: solid; background: var(--sf-bg); }
+    .depot .formats { font-size: 14px; color: var(--sf-text-muted); }
     .depot .etat { min-height: 1.6em; font-weight: 700; }
-    .depot .etat.erreur { color: var(--color-bad); }
-    .alerte { margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-bad); border-left-width: 4px;
-      border-radius: var(--radius-btn); color: var(--color-bad); background: var(--color-bg-soft); font-weight: 600; }
+    .depot .etat.erreur { color: var(--sf-bad); }
+    .alerte { margin: var(--sf-s3) 0 0; padding: var(--sf-s3) var(--sf-s4); border: 1px solid var(--sf-bad); border-left-width: 4px;
+      border-radius: var(--sf-radius-btn); color: var(--sf-bad); background: var(--sf-bg-soft); font-weight: 700; }
     .alerte[hidden] { display: none; }
     .depot input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-    .texte label { display: block; font-weight: 700; margin-bottom: var(--space-2); }
-    .texte .aide { font-size: 14px; color: var(--color-text-muted); margin: 0 0 var(--space-2); }
-    textarea { width: 100%; min-height: 200px; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-btn);
-      background: var(--color-surface); color: var(--color-text); font: 400 15px/1.6 var(--font-body); resize: vertical; }
-    .exemples { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
-    .resultat { margin-top: var(--space-3); }
+    .texte label { display: block; font-weight: 700; margin-bottom: var(--sf-s2); }
+    .texte .aide { font-size: 14px; color: var(--sf-text-muted); margin: 0 0 var(--sf-s2); }
+    textarea { width: 100%; min-height: 200px; padding: var(--sf-s3); border: 2px solid var(--sf-border); border-radius: var(--sf-radius-btn);
+      background: var(--sf-surface); color: var(--sf-text); font: 400 15px/1.6 var(--sf-font-body); resize: vertical; }
+    textarea:focus { border-color: var(--sf-action); }
+    .exemples { display: flex; flex-wrap: wrap; gap: var(--sf-s2); margin: var(--sf-s2) 0 var(--sf-s3); }
+    .resultat { margin-top: var(--sf-s3); }
 
     /* Agents : liste à deux colonnes, sans cartes */
-    .agents { padding: var(--space-6) 0; }
-    .agents .chapo { max-width: 60ch; color: var(--color-text-muted); margin: 0 0 var(--space-5); }
-    .agents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4) var(--space-5); grid-template-columns: 1fr; counter-reset: a; }
+    .agents { padding: var(--sf-s6) 0; }
+    .agents .chapo { max-width: 60ch; color: var(--sf-text-muted); margin: 0 0 var(--sf-s5); }
+    .agents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sf-s4) var(--sf-s5); grid-template-columns: 1fr; counter-reset: a; }
     @media (min-width: 768px) { .agents ol { grid-template-columns: 1fr 1fr; } }
-    .agents li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--color-border); transition: border-color .3s ease; }
-    .agents li p { grid-column: 1 / -1; margin: 0; color: var(--color-text-muted); }
-    .agents li .role { grid-column: 1 / -1; font-weight: 700; color: var(--color-text); }
-    .agents .cout { margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); background: var(--color-bg-soft); border-radius: var(--radius-btn);
+    .agents li { display: grid; grid-template-columns: 1fr auto; gap: var(--sf-s1) var(--sf-s3); padding-top: var(--sf-s3); border-top: 2px solid var(--sf-border); transition: border-color .3s ease; }
+    .agents li p { grid-column: 1 / -1; margin: 0; color: var(--sf-text-muted); }
+    .agents li .role { grid-column: 1 / -1; font-weight: 700; color: var(--sf-text); }
+    .agents .cout { margin: 0 0 var(--sf-s4); padding: var(--sf-s2) var(--sf-s3); background: var(--sf-bg-soft); border-radius: var(--sf-radius-btn);
       font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .agents li .mesures { font-size: 14px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+    .agents li .mesures { font-size: 14px; color: var(--sf-text); font-variant-numeric: tabular-nums; }
     .agents li .mesures:empty { display: none; }
-    .agents .statut { font-size: 14px; font-weight: 700; color: var(--color-text-muted); white-space: nowrap; }
-    .agents li[data-etat="running"] { border-top-color: var(--color-action); }
-    .agents li[data-etat="running"] .statut { color: var(--color-action); }
-    :root[data-theme="dark"] .agents li[data-etat="running"] .statut { color: var(--sf-sky); }
-    .agents li[data-etat="ia"] { border-top-color: var(--color-ok); }
-    .agents li[data-etat="ia"] .statut { color: var(--color-ok); }
-    .agents li[data-etat="degrade"] .statut { color: var(--color-warn); }
+    .agents .statut { font-size: 14px; font-weight: 700; color: var(--sf-text-muted); white-space: nowrap; }
+    .agents li[data-etat="running"] { border-top-color: var(--sf-action); }
+    .agents li[data-etat="running"] .statut { color: var(--sf-accent-text); }
+    .agents li[data-etat="ia"] { border-top-color: var(--sf-ok); }
+    .agents li[data-etat="ia"] .statut { color: var(--sf-ok); }
+    .agents li[data-etat="degrade"] .statut { color: var(--sf-warn); }
     @media (prefers-reduced-motion: no-preference) {
       .agents li[data-etat="running"] .statut { animation: battement 1.2s ease-in-out infinite alternate; }
       @keyframes battement { to { opacity: .55; } }
     }
 
-    /* Version terminal : bloc demi-pilule (WavePanel) collé au bord droit */
-    .terminal { overflow: hidden; padding: var(--space-5) 0 var(--space-6); }
-    .vague { margin-left: auto; width: min(900px, 100%); background: var(--color-band); color: var(--color-band-text);
-      border-radius: var(--radius-wave) 0 0 var(--radius-wave); padding: var(--space-6) var(--space-5) var(--space-6) clamp(var(--space-5), 12vw, 140px); }
+    /* Version terminal : bloc demi-pilule (WavePanel) collé au bord droit ; bleu en clair, marine en sombre. */
+    .terminal { overflow: hidden; padding: var(--sf-s5) 0 var(--sf-s6); }
+    .vague { --sf-focus: var(--sf-white); margin-left: auto; width: min(900px, 100%); background: var(--sf-blue); color: var(--sf-white);
+      border-radius: var(--sf-radius-wave); padding: var(--sf-s6) var(--sf-s5) var(--sf-s6) clamp(var(--sf-s5), 12vw, 140px); }
+    :root[data-theme="dark"] .vague { background: var(--sf-navy); --sf-focus: var(--sf-sky); }
     .vague h2 { color: inherit; }
-    .vague p { max-width: 52ch; margin: 0 0 var(--space-3); }
-    .cmd { display: flex; align-items: stretch; gap: var(--space-2); margin: 0 0 var(--space-2); max-width: 640px; }
-    .cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; padding: 12px var(--space-3); border-radius: var(--radius-btn);
-      background: #04162b66; color: var(--sf-white); font: 400 14px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
-    .cmd button { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--space-3); border: 1px solid #ffffff80; border-radius: var(--radius-btn);
-      background: transparent; color: var(--sf-white); font: 700 14px/1 var(--font-body); cursor: pointer; }
-    .cmd button:hover { background: #ffffff1f; }
-    .vague :focus-visible { outline-color: var(--sf-white); }
+    .vague p { max-width: 52ch; margin: 0 0 var(--sf-s3); }
+    .cmd { display: flex; align-items: stretch; gap: var(--sf-s2); margin: 0 0 var(--sf-s2); max-width: 640px; }
+    .cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; padding: 12px var(--sf-s3); border-radius: var(--sf-radius-btn);
+      background: rgb(4 22 43 / 0.4); color: var(--sf-white); font: 400 14px/1.4 var(--sf-font-mono); }
+    .cmd button { min-width: var(--sf-tap); min-height: var(--sf-tap); padding: 0 var(--sf-s3); border: 2px solid rgb(255 255 255 / 0.7); border-radius: var(--sf-radius-btn);
+      background: transparent; color: var(--sf-white); font: 700 14px/1 var(--sf-font-body); cursor: pointer; }
+    .cmd button:hover { background: rgb(255 255 255 / 0.12); }
     /* Mobile : la demi-pilule rognerait le titre ; on garde une seule courbe, en haut à gauche. */
     @media (max-width: 767px) {
-      .vague { border-radius: var(--space-7) 0 0 0; padding: var(--space-6) var(--space-3) var(--space-5) var(--space-4); }
+      .vague { border-radius: var(--sf-s7) 0 0 0; padding: var(--sf-s6) var(--sf-s3) var(--sf-s5) var(--sf-s4); }
       .depot { min-height: 260px; }
       .cmd { flex-direction: column; }
     }
-
-    footer { border-top: 1px solid var(--color-border); padding: var(--space-4) 0 var(--space-5); font-size: 14px; color: var(--color-text-muted); }
-    footer p { margin: 0 0 var(--space-1); max-width: 80ch; }
   </style>
-  <script>
-    // Thème avant le premier rendu (pas de flash) : choix enregistré, sinon celui du système.
-    (() => {
-      const t = localStorage.getItem("sf-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      document.documentElement.dataset.theme = t;
-    })();
-  </script>
 </head>
 <body>
-<a class="skip" href="#contenu">Aller au contenu</a>
-<header class="site">
-  <div class="wrap">
-    <a class="brand" href="./">Surfrider <span>App</span></a>
-    <button class="ghost icone" id="theme" type="button" aria-pressed="false" aria-label="Thème sombre" title="Thème sombre">
+<a class="sf-evitement" href="#contenu">Aller au contenu</a>
+<!-- En-tête commun : copie de web/components/coquille/EnTete.tsx (contrat, règle 4). -->
+<header class="sf-entete">
+  <div class="sf-container sf-entete__barre">
+    <a class="sf-marque" href="/">Surfrider <span>App</span></a>
+    <nav class="sf-nav" aria-label="Navigation principale">
+      <ul>
+        <li><a href="/spots">Spots</a></li>
+        <li><a href="/sessions">Mes sessions</a></li>
+        <li><a href="/verifier">Info ou intox</a></li>
+        <li><a href="/assistant">Assistant</a></li>
+        <li><a href="/docagent" aria-current="page">Vérifier un document</a></li>
+      </ul>
+    </nav>
+    <button class="sf-bascule" id="theme" type="button" aria-pressed="false" aria-label="Thème sombre" title="Thème sombre">
       <!-- Icônes Phosphor (regular, MIT) : lune en thème clair, soleil en thème sombre. -->
-      <svg class="lune" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg>
-      <svg class="soleil" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg>
+      <svg class="sf-lune" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg>
+      <svg class="sf-soleil" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg>
     </button>
   </div>
 </header>
 
-<main id="contenu">
-  <section class="intro wrap" aria-labelledby="titre">
-    <h1 id="titre">Vérifiez avant de partager.</h1>
+<main id="contenu" tabindex="-1">
+  <section class="intro sf-container" aria-labelledby="titre">
+    <h1 id="titre" class="sf-h1">Vérifiez avant de partager.</h1>
     <p class="lead">Déposez un rapport, un article ou un compte rendu. Six agents d'IA en relisent la cohérence, la fiabilité et la langue.</p>
   </section>
 
   <section class="outil" aria-labelledby="titre-outil">
-    <div class="wrap">
+    <div class="sf-container">
       <h2 id="titre-outil" class="sr-only">Le document à vérifier</h2>
       <div class="grille">
         <div class="depot" id="depot">
-          <h3>Un fichier</h3>
+          <h3 class="sf-h3">Un fichier</h3>
           <p>Glissez-le ici, ou</p>
-          <button class="ghost" type="button" id="choisir">Choisir un fichier</button>
+          <button class="sf-btn sf-btn--ghost" type="button" id="choisir">Choisir un fichier</button>
           <input type="file" id="fichier" accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" tabindex="-1" aria-hidden="true">
           <p class="formats">.txt, .md, .pdf ou .docx · 10 Mo au plus.<br>Lu en mémoire, jamais conservé.</p>
           <p class="etat" id="etat-depot" role="status" aria-live="polite"></p>
@@ -215,8 +163,8 @@
           <p class="aide" id="aide-doc">Le texte extrait d'un fichier s'affiche aussi ici.</p>
           <textarea id="doc" aria-describedby="aide-doc"></textarea>
           <div class="exemples" role="group" aria-label="Textes d'exemple">
-            <button class="ghost" type="button" data-sample="cr">Exemple : compte rendu</button>
-            <button class="ghost" type="button" data-sample="intox">Exemple : article douteux</button>
+            <button class="sf-btn sf-btn--ghost" type="button" data-sample="cr">Exemple : compte rendu</button>
+            <button class="sf-btn sf-btn--ghost" type="button" data-sample="intox">Exemple : article douteux</button>
           </div>
           <doc-agent target="#doc" id="agent"></doc-agent>
           <p class="alerte" id="alerte" role="alert" hidden></p>
@@ -225,16 +173,16 @@
     </div>
   </section>
 
-  <section class="agents wrap" aria-labelledby="titre-agents">
-    <h2 id="titre-agents">Qui relit votre document</h2>
-    <p class="chapo">Chaque agent a un rôle. Leur état s'affiche ici pendant l'analyse. Si un modèle ne répond pas, l'agent continue avec des règles simples.</p>
+  <section class="agents sf-container" aria-labelledby="titre-agents">
+    <h2 id="titre-agents" class="sf-h2">Qui relit votre document</h2>
+    <p class="chapo">Chaque agent a un rôle. Leur état s'affiche ici pendant l'analyse. Si un modèle ne répond pas, l'agent continue avec des règles simples. Le document est traité en mémoire puis oublié ; le verdict est indicatif, recoupez-le avec d'autres sources.</p>
     <p class="cout" id="cout" aria-live="off">Lancez une analyse : le temps et les tokens de chaque agent s'affichent ici au fil de l'eau.</p>
     <ol id="liste-agents" aria-live="off"></ol>
   </section>
 
   <section class="terminal" aria-labelledby="titre-terminal">
     <div class="vague">
-      <h2 id="titre-terminal">Aussi dans un terminal</h2>
+      <h2 id="titre-terminal" class="sf-h2">Aussi dans un terminal</h2>
       <p>Toute l'appli se lit avec curl : les spots, les sessions, les statistiques. Et la vérification d'un document.</p>
       <div class="cmd"><code id="cmd-accueil">curl https://surfrider-app.nirox-server.com</code><button type="button" data-copier="cmd-accueil" aria-label="Copier la commande d'accueil">Copier</button></div>
       <div class="cmd"><code id="cmd-verifier">curl -F fichier=@rapport.pdf https://surfrider-app.nirox-server.com/verifier</code><button type="button" data-copier="cmd-verifier" aria-label="Copier la commande de vérification">Copier</button></div>
@@ -243,10 +191,22 @@
   </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <p>Documents traités en mémoire puis oubliés. Verdict indicatif, à recouper avec d'autres sources.</p>
-    <p>Projet de la Nuit de l'Info 2026, réalisé sans lien officiel avec Surfrider Foundation Europe. Polices Bebas Neue et Montserrat (licence OFL).</p>
+<!-- Pied de page commun : copie de web/components/coquille/PiedDePage.tsx (contrat, règle 1). -->
+<footer class="sf-pied">
+  <div class="sf-container sf-pied__grille">
+    <div>
+      <p class="sf-pied__devise">Act positive. Protect the ocean.</p>
+      <div class="sf-pied__mentions">
+        <p>Données météo : <a href="https://open-meteo.com/">Open-Meteo.com</a></p>
+        <p>Projet étudiant, sans lien officiel avec Surfrider Foundation Europe.</p>
+      </div>
+    </div>
+    <nav aria-label="Liens du pied de page">
+      <ul>
+        <li><a href="/methode">Méthode</a></li>
+        <li><a href="/admin">Tableau de bord Surfrider</a></li>
+      </ul>
+    </nav>
   </div>
 </footer>
 
@@ -280,7 +240,7 @@ Les experts sont formels : il n'y a aucun doute, ceux qui doutent ont TOUJOURS t
 Partagez avant que cet article soit supprimé !`,
   };
 
-  // Thème : bascule manuelle, enregistrée.
+  // Thème : bascule manuelle, enregistrée (même clé que le site, suivi entre onglets).
   const btnTheme = $("#theme");
   const appliquerTheme = (t) => {
     document.documentElement.dataset.theme = t;
@@ -289,9 +249,10 @@ Partagez avant que cet article soit supprimé !`,
   appliquerTheme(document.documentElement.dataset.theme);
   btnTheme.addEventListener("click", () => {
     const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    localStorage.setItem("sf-theme", t);
+    try { localStorage.setItem("sf-theme", t); } catch {}
     appliquerTheme(t);
   });
+  addEventListener("storage", (e) => { if (e.key === "sf-theme" && (e.newValue === "dark" || e.newValue === "light")) appliquerTheme(e.newValue); });
 
   const ta = $("#doc");
   ta.value = SAMPLES.cr;
@@ -306,7 +267,7 @@ Partagez avant que cet article soit supprimé !`,
       const li = document.createElement("li");
       li.dataset.agent = r.id;
       li.dataset.etat = "attente";
-      li.innerHTML = `<h3></h3><span class="statut">en attente</span><span class="role"></span><p class="desc"></p><p class="mesures"></p>`;
+      li.innerHTML = `<h3 class="sf-h3"></h3><span class="statut">en attente</span><span class="role"></span><p class="desc"></p><p class="mesures"></p>`;
       li.querySelector("h3").textContent = r.label;
       li.querySelector(".role").textContent = r.role;
       li.querySelector(".desc").textContent = r.pendant;

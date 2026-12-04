@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Méthode et données",
+  title: "Méthode",
   description: "Ce que l'appli collecte, pourquoi, combien de temps, comment l'IA est utilisée, ses limites et sa frugalité.",
 };
 
@@ -62,10 +62,13 @@ export default function Methode() {
         </p>
       </Section>
 
-      <Section titre="L'IA, sur les machines de l'équipe">
+      <Section titre="L'IA : des agents et deux modèles">
         <p>
-          Quand vous racontez votre session, un modèle d&apos;IA en propose la fiche. Ce modèle tourne sur une machine de
-          l&apos;équipe : <strong>aucun texte n&apos;est envoyé à un service d&apos;IA en ligne</strong>. Sans réseau, la fiche
+          Quand vous racontez votre session, le <strong>modèle principal</strong> en propose la fiche. Pour vérifier un
+          document, plusieurs agents se partagent le travail (analyse, correction, cohérence, structure, fiabilité,
+          synthèse) et un <strong>modèle relecteur</strong> donne un second avis sur la cohérence et la fiabilité. Les
+          deux modèles tournent sur une machine de l&apos;équipe : <strong>aucun texte n&apos;est envoyé à un service
+          d&apos;IA en ligne</strong>. Sans réseau, la fiche
           est préparée directement dans le téléphone, par des règles simples (dates, heures, lieux, pollution), sans
           modèle.
         </p>
@@ -80,8 +83,7 @@ export default function Methode() {
           <li>
             <strong>Météo marine</strong> (houle, vent, eau, marée) : <a href="https://open-meteo.com/">Open-Meteo.com</a>,
             licence CC BY 4.0. Le serveur n&apos;envoie que les coordonnées des spots, jamais une donnée d&apos;utilisateur.
-            Les conditions sont rafraîchies toutes les 30 minutes. <strong>La marée est indicative</strong> : elle ne
-            convient pas à la navigation.
+            Les conditions sont rafraîchies toutes les 30 minutes.
           </li>
           <li>
             <strong>Qualité officielle de l&apos;eau</strong> : classement des sites de baignade publié sur data.gouv.fr,
@@ -90,6 +92,10 @@ export default function Methode() {
           <li>
             <strong>Fonds de carte</strong> : <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Ils ne se
             chargent que si vous ouvrez la carte des spots, directement depuis les serveurs d&apos;OpenStreetMap.
+          </li>
+          <li>
+            <strong>Polices</strong> : Bebas Neue et Montserrat (licence OFL), servies par l&apos;appli elle-même, sans
+            requête vers un service tiers.
           </li>
         </ul>
       </Section>
@@ -100,6 +106,19 @@ export default function Methode() {
           <li>
             Les fiches envoyées depuis un terminal (curl) sont marquées « non vérifiées » et exclues par défaut de
             l&apos;export pour Surfrider.
+          </li>
+          <li>
+            Les fiches de démonstration portent le badge « démo » : elles montrent l&apos;appli remplie, mais sont
+            exclues des exports et du rapport pour Surfrider.
+          </li>
+          <li>
+            <strong>La marée vient d&apos;Open-Meteo et reste indicative</strong> : ne l&apos;utilisez pas pour naviguer.
+          </li>
+          <li>
+            « Vérifier » a deux sens. Dans le navigateur, <a href="/verifier">Info ou intox</a> évalue un texte collé
+            (score, incertitude, explication) ; dans un terminal, <code className="break-all">curl -F fichier=@rapport.pdf https://surfrider-app.nirox-server.com/verifier</code>
+            vérifie un document entier,
+            comme la page <a href="/docagent">Vérifier un document</a>.
           </li>
           <li>Les coordonnées des spots sont approchées, à quelques centaines de mètres.</li>
           <li>Les conditions affichées peuvent avoir jusqu&apos;à 30 minutes de retard ; leur heure est toujours indiquée.</li>
@@ -128,10 +147,10 @@ export default function Methode() {
             </tbody>
           </table>
         </div>
-        <p className="sf-micro text-navy/70">
-          Mesuré le 4 décembre 2026 : MacBook Pro M3 Pro, navigateur Chromium, serveur de production lancé en local
-          (compression activée), première visite sans cache. Temps de l&apos;IA mesurés sur le serveur de modèles de
-          l&apos;équipe (ASUS Ascent GX10, gpt-oss-20b et gpt-oss-120b).
+        <p className="sf-micro text-texte-doux">
+          Mesuré le 4 décembre 2026 : ordinateur portable récent, navigateur Chromium, serveur de production lancé en
+          local (compression activée), première visite sans cache. Temps de l&apos;IA mesurés avec le modèle principal
+          et le modèle relecteur, sur une machine de l&apos;équipe.
         </p>
       </Section>
 

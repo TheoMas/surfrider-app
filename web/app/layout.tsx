@@ -1,54 +1,46 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Montserrat } from "next/font/google";
-import Link from "next/link";
 import { SerwistProvider } from "@serwist/next/react";
 import { IndicateurReseau } from "@/components/IndicateurReseau";
+import { EnTete } from "@/components/coquille/EnTete";
+import { PiedDePage } from "@/components/coquille/PiedDePage";
+import { SCRIPT_THEME } from "@/components/coquille/liens";
 import "./globals.css";
 
-// Deux familles seulement (design system Surfrider) : Bebas Neue pour H1/H2, Montserrat pour tout le
-// reste. next/font les télécharge au build et les sert avec l'appli : rien n'est chargé chez Google
-// par le visiteur, et elles restent disponibles hors ligne (PWA).
+// Deux familles seulement (design system Surfrider) : Bebas Neue 400 pour H1/H2, Montserrat 400 et 700 pour
+// tout le reste : les mêmes graisses que les fichiers auto-hébergés de /docagent (docagent/public/fonts).
+// next/font les télécharge au build et les sert avec l'appli : rien n'est chargé chez Google par le visiteur,
+// et elles restent disponibles hors ligne (PWA).
 const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
 const montserrat = Montserrat({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-montserrat", display: "swap" });
 
 export const metadata: Metadata = {
-  applicationName: "Fiches de session Surfrider",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Sessions" },
-  title: { default: "Fiches de session Surfrider", template: "%s · Fiches de session Surfrider" },
+  metadataBase: new URL("https://surfrider-app.nirox-server.com"),
+  applicationName: "Surfrider App",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Surfrider App" },
+  title: { default: "Surfrider App", template: "%s · Surfrider App" },
   description: "Racontez votre session, l'appli en fait une fiche pour Surfrider : temps dans l'eau, fréquentation, pollution observée, toute l'année.",
+  openGraph: { siteName: "Surfrider App", locale: "fr_FR", type: "website" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0273be" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${bebas.variable} ${montserrat.variable} h-full antialiased`}>
+    // data-theme est posé par SCRIPT_THEME avant l'hydratation : React ne doit pas s'en étonner.
+    <html lang="fr" className={`${bebas.variable} ${montserrat.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* Thème avant le premier rendu (pas de flash) : même clé et même script que /docagent. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
+      </head>
       <body className="flex min-h-full flex-col">
         {/* reloadOnOnline désactivé : un rechargement au retour du réseau effacerait une fiche en cours. */}
         <SerwistProvider swUrl="/sw.js" reloadOnOnline={false}>
-        <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-white focus:p-2">
-          Aller au contenu
-        </a>
-        <header className="border-b border-bordure bg-white">
-          <nav className="sf-container flex items-center justify-between gap-4 py-3" aria-label="Navigation principale">
-            <Link href="/" className="sf-caption uppercase no-underline">Fiches de session Surfrider</Link>
-            <ul className="flex items-center gap-5 sf-small">
-              <li><Link href="/spots" className="no-underline hover:underline">Spots</Link></li>
-              <li><Link href="/sessions" className="no-underline hover:underline">Mes sessions</Link></li>
-            </ul>
-          </nav>
-        </header>
-        <IndicateurReseau />
-        <main id="contenu" className="flex-1">{children}</main>
-        <footer className="bg-navy text-white">
-          <div className="sf-container flex flex-col gap-2 py-s5 sf-micro sm:flex-row sm:justify-between">
-            <p>Act positive. Protect the ocean.</p>
-            <p>
-              Données météo : <a className="text-white underline" href="https://open-meteo.com/">Open-Meteo.com</a> · modèles
-              d&apos;IA sur les machines de l&apos;équipe · <Link className="text-white underline" href="/methode">méthode</Link>
-            </p>
-          </div>
-        </footer>
+          <a href="#contenu" className="sf-evitement">Aller au contenu</a>
+          <EnTete />
+          <IndicateurReseau />
+          <main id="contenu" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
+          <PiedDePage />
         </SerwistProvider>
       </body>
     </html>

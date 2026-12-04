@@ -1,182 +1,69 @@
 @import "tailwindcss";
+/* Tokens, thème sombre et coquille commune (en-tête, pied, boutons, titres) : source unique, partagée avec
+   la page /docagent (copie identique dans docagent/public/tokens.css). Ne redéfinissez rien ici. */
+@import "./tokens.css";
 
 /*
- * Design system « Surfrider Foundation Europe » (référence interne, non officielle : relevé sur
- * surfrider.eu le 2026-12-03, kit Elementor du site). Les composants n'utilisent QUE ces tokens.
- *
- * Esprit : positif et direct (« Act positive. Protect the ocean. »). Deux bleus de base, le corail
- * seulement au survol ou en accent chaud. Formes douces inspirées de l'eau (arches, demi-pilules),
- * design à plat : une seule ombre, réservée aux popups.
- * À faire : un seul bouton bleu fort par bloc · gros titres Bebas avec beaucoup d'air · alternance de
- * sections blanc / brume / bleu. À éviter : Bebas en texte courant · corail en grandes surfaces ·
- * ombres sur les cartes · lime hors accent de campagne · plus de deux polices.
+ * Pont Tailwind ↔ tokens. Les composants n'utilisent que ces noms.
+ * Préférez les rôles (fond, doux, surface, texte, texte-doux, accent, ok, warn, bad, badge) : ils suivent le
+ * thème clair/sombre. Les couleurs de marque (navy, blue, coral, sky…) restent fixes.
  */
-:root {
-  /* Couleurs */
-  --sf-navy: #1a3047;   /* texte, titres, liens, sections sombres */
-  --sf-blue: #0273be;   /* action : boutons, sections pleines, liens d'action */
-  --sf-coral: #f07143;  /* survol et focus des boutons, accent chaud (jamais en grande surface) */
-  --sf-sky: #9dceee;    /* fonds doux, illustrations */
-  --sf-mist: #eef8ff;   /* fond de section très clair, popups */
-  --sf-white: #ffffff;  /* fond par défaut, texte sur fond bleu */
-  --sf-abyss: #04162b;  /* bandeau le plus sombre */
-  --sf-foam: #f6fbff;   /* variante de fond clair */
-  --sf-lime: #c9f60e;   /* accent de campagne ponctuel, avec parcimonie */
-  --sf-navy-20: rgb(26 48 71 / 0.2);  /* bordures */
-  --sf-navy-77: rgb(26 48 71 / 0.77); /* voile sur photo, sous du texte blanc */
-
-  /* Rôles */
-  --color-text: var(--sf-navy);
-  --color-link: var(--sf-navy);
-  --color-bg: var(--sf-white);
-  --color-bg-soft: var(--sf-mist);
-  --color-bg-strong: var(--sf-blue);
-  --color-action: var(--sf-blue);
-  --color-bg-deep: var(--sf-navy);
-  --color-action-hover: var(--sf-coral);
-  --color-border: var(--sf-navy-20);
-  /* Hors design system : rouge des messages d'erreur (contraste 6,5 sur blanc). */
-  --sf-erreur: #b3261e;
-
-  /* Formes */
-  --sf-radius-btn: 4px;                       /* boutons, champs, petites cartes */
-  --sf-radius-pill: 100px;                    /* pastilles, badges, icônes rondes */
-  --sf-radius-arch: 500px 500px 0 0;          /* arche : sommet arrondi (signature visuelle) */
-  --sf-radius-wave: 1000px 0 0 1000px;        /* demi-pilule collée au bord droit */
-  --sf-shadow-pop: 2px 8px 23px 3px rgb(0 0 0 / 0.2); /* popups et modales uniquement */
-
-  /* Polices (chargées par next/font : Bebas Neue et Montserrat, deux familles seulement) */
-  --sf-font-display: var(--font-bebas), "Bebas Neue", Impact, sans-serif;
-  --sf-font-body: var(--font-montserrat), Montserrat, system-ui, sans-serif;
-}
-
 @theme inline {
+  /* Rôles (suivent le thème) */
+  --color-fond: var(--sf-bg);
+  --color-doux: var(--sf-bg-soft);
+  --color-surface: var(--sf-surface);
+  --color-texte: var(--sf-text);
+  --color-texte-doux: var(--sf-text-muted);
+  --color-accent: var(--sf-accent-text);
+  --color-ok: var(--sf-ok);
+  --color-warn: var(--sf-warn);
+  --color-bad: var(--sf-bad);
+  --color-badge: var(--sf-badge-bg);
+  --color-badge-texte: var(--sf-badge-text);
+  --color-bordure: var(--sf-border);
+  --color-erreur: var(--sf-bad);
+  /* « mist » sert partout de fond doux : il suit le thème. */
+  --color-mist: var(--sf-bg-soft);
+
+  /* Marque (fixes) */
   --color-navy: var(--sf-navy);
   --color-blue: var(--sf-blue);
   --color-coral: var(--sf-coral);
   --color-sky: var(--sf-sky);
-  --color-mist: var(--sf-mist);
   --color-white: var(--sf-white);
   --color-abyss: var(--sf-abyss);
   --color-foam: var(--sf-foam);
   --color-lime: var(--sf-lime);
-  --color-bordure: var(--sf-navy-20);
-  --color-erreur: var(--sf-erreur);
+
   --radius-btn: var(--sf-radius-btn);
   --radius-pill: var(--sf-radius-pill);
   --shadow-pop: var(--sf-shadow-pop);
   --font-display: var(--sf-font-display);
   --font-sans: var(--sf-font-body);
-  /* Espacements du kit : space-1 à space-9 = 5, 10, 20, 30, 40, 60, 80, 120, 140 px */
-  --spacing-s1: 5px;
-  --spacing-s2: 10px;
-  --spacing-s3: 20px;
-  --spacing-s4: 30px;
-  --spacing-s5: 40px;
-  --spacing-s6: 60px;
-  --spacing-s7: 80px;
-  --spacing-s8: 120px;
-  --spacing-s9: 140px;
+  /* Espacements du kit : s1 à s9 = 5, 10, 20, 30, 40, 60, 80, 120, 140 px */
+  --spacing-s1: var(--sf-s1);
+  --spacing-s2: var(--sf-s2);
+  --spacing-s3: var(--sf-s3);
+  --spacing-s4: var(--sf-s4);
+  --spacing-s5: var(--sf-s5);
+  --spacing-s6: var(--sf-s6);
+  --spacing-s7: var(--sf-s7);
+  --spacing-s8: var(--sf-s8);
+  --spacing-s9: var(--sf-s9);
 }
 
-/* Couches : base < composants (.sf-*) < utilitaires Tailwind, pour qu'une classe comme text-white gagne. */
-@layer base {
-/* ───────────── Base ───────────── */
-html { color-scheme: light; }
-body {
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--sf-font-body);
-  font-size: 15px;
-  line-height: 1.6;
-}
-@media (min-width: 768px) { body { font-size: 16px; } }
-@media (min-width: 1301px) { body { font-size: 18px; } }
-
-a { color: var(--color-link); font-weight: 700; }
-
-:focus-visible { outline: 3px solid var(--sf-coral); outline-offset: 2px; }
-
-}
-
-@layer components {
-/* ───────────── Typographie ───────────── */
-/* H1, H2 : Bebas Neue, majuscules, interlignage 1. Jamais de Bebas en texte courant. */
-.sf-h1, .sf-h2 {
-  font-family: var(--sf-font-display);
-  font-weight: 400;
-  text-transform: uppercase;
-  line-height: 1;
-  letter-spacing: 0.01em;
-}
-.sf-h1 { font-size: 60px; }
-.sf-h2 { font-size: 40px; }
-@media (min-width: 768px)  { .sf-h1 { font-size: 65px; } .sf-h2 { font-size: 45px; } }
-@media (min-width: 1025px) { .sf-h1 { font-size: 85px; } .sf-h2 { font-size: 50px; } }
-@media (min-width: 1301px) { .sf-h1 { font-size: 100px; } .sf-h2 { font-size: 55px; } }
-@media (min-width: 1601px) { .sf-h1 { font-size: 130px; } .sf-h2 { font-size: 60px; } }
-
-/* H3 : surtitre ou titre de bloc, Montserrat gras MAJUSCULES. H4 : titre de carte. */
-.sf-h3 { font-weight: 700; text-transform: uppercase; font-size: 18px; line-height: 1.3; }
-.sf-h4 { font-weight: 700; font-size: 18px; line-height: 1.2; }
-@media (min-width: 768px) { .sf-h3, .sf-h4 { font-size: 20px; } }
-
-.sf-small { font-size: 15px; line-height: 1.5; }
-.sf-caption { font-size: 14px; line-height: 1.4; font-weight: 700; }
-.sf-micro { font-size: 13px; line-height: 1.5; }
-
-/* ───────────── Bouton ───────────── */
-/* Fond bleu, texte blanc Montserrat 700, rayon 4 px ; survol et focus : fond corail.
-   Variante accessible (.sf-btn--a11y, utilisée partout ici) : texte marine sur le corail, car le
-   blanc sur corail échoue au contraste (2,94 < 4,5). */
-.sf-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 14px 20px;
-  border: 0;
-  border-radius: var(--sf-radius-btn);
-  background: var(--color-action);
-  color: var(--sf-white);
-  font-family: var(--sf-font-body);
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1.2;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-@media (min-width: 768px) { .sf-btn { padding: 16px 24px; font-size: 16px; } }
-.sf-btn:hover, .sf-btn:focus-visible { background: var(--color-action-hover); }
-.sf-btn--a11y:hover, .sf-btn--a11y:focus-visible { color: var(--sf-navy); }
-.sf-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.sf-btn:disabled:hover { background: var(--color-action); color: var(--sf-white); }
-/* Variante inversée, sur fond bleu ou marine : fond blanc, texte bleu, même survol corail. */
-.sf-btn--white { background: var(--sf-white); color: var(--sf-blue); }
-.sf-btn--white:hover, .sf-btn--white:focus-visible { background: var(--sf-coral); color: var(--sf-navy); }
-/* Bouton secondaire discret (pas un second « bouton bleu fort » dans le même bloc). */
-.sf-btn--ghost { background: transparent; color: var(--sf-navy); box-shadow: inset 0 0 0 2px var(--sf-navy); }
-.sf-btn--ghost:hover, .sf-btn--ghost:focus-visible { background: var(--sf-coral); color: var(--sf-navy); box-shadow: none; }
-
-/* ───────────── Formes ───────────── */
-.sf-arch { border-radius: var(--sf-radius-arch); }
-/* WavePanel : bloc bleu en demi-pilule collé au bord droit de l'écran. */
-.sf-wave-panel {
-  background: var(--sf-blue);
-  color: var(--sf-white);
-  border-radius: var(--sf-radius-wave);
-  margin-right: calc(50% - 50vw);
-}
-.sf-pill { border-radius: var(--sf-radius-pill); }
-/* Popup : fond brume, la seule ombre du design. */
-.sf-popup { background: var(--sf-mist); box-shadow: var(--sf-shadow-pop); border-radius: var(--sf-radius-btn); }
-
-/* Séparateur en vague entre deux sections. */
-.sf-vague { display: block; width: 100%; height: 24px; color: var(--sf-mist); }
-
-/* Conteneur : ~90 % de la largeur, plafonné ; colonnes de texte limitées. */
-.sf-container { width: 90%; max-width: 1400px; margin-inline: auto; }
-.sf-texte { max-width: 650px; }
+/*
+ * Compatibilité thème sombre pour les utilitaires de marque déjà employés dans les pages (bg-white,
+ * text-navy…). À terme, les pages passent aux rôles ci-dessus et ce bloc peut disparaître.
+ */
+@layer utilities {
+  :root[data-theme="dark"] .bg-white { background-color: var(--sf-surface); }
+  :root[data-theme="dark"] .text-navy { color: var(--sf-text); }
+  :root[data-theme="dark"] .text-navy\/70 { color: var(--sf-text-muted); }
+  :root[data-theme="dark"] .text-blue { color: var(--sf-accent-text); }
+  :root[data-theme="dark"] .bg-sky { background-color: var(--sf-badge-bg); color: var(--sf-badge-text); }
+  /* Focus lisible sur les bandeaux pleins (le marine disparaîtrait sur marine ou bleu). */
+  .bg-navy, .bg-abyss { --sf-focus: var(--sf-sky); }
+  .bg-blue { --sf-focus: var(--sf-white); }
 }

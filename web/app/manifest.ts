@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 // Appli installable (PWA) : s'ouvre en plein écran depuis l'écran d'accueil, même sans réseau.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Fiches de session Surfrider",
-    short_name: "Sessions",
-    description: "Racontez votre session de surf : une fiche pour Surfrider, même sans réseau.",
+    name: "Surfrider App",
+    short_name: "Surfrider App",
+    description: "Racontez votre session : une fiche pour Surfrider, même sans réseau. Vérifiez aussi un document ou une info douteuse.",
     lang: "fr",
     start_url: "/",
     display: "standalone",
