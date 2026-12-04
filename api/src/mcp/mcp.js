@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { runPipeline } from "./orchestrator.js";
-import { toMarkdown } from "./export.js";
-import { KnowledgeBase } from "./rag.js";
-import { startHealthMonitor } from "./llm.js";
-import { remplirFiche } from "./surf.js";
+import { runPipeline } from "../documents/orchestrator.js";
+import { toMarkdown } from "../documents/export.js";
+import { KnowledgeBase } from "../documents/rag.js";
+import { startHealthMonitor } from "../commun/llm.js";
+import { remplirFiche } from "../surf/surf.js";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const kb = KnowledgeBase.fromDir(path.join(root, "knowledge"));
 const server = new McpServer({ name: "docagent", version: "1.0.0" });
 

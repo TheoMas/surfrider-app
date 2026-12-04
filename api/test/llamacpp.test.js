@@ -14,7 +14,7 @@ before(async () => {
 after(() => fake.close());
 
 test("un serveur llama.cpp est appelé via /v1/chat/completions avec un schéma JSON", async () => {
-  const { runPipeline } = await import("../src/orchestrator.js");
+  const { runPipeline } = await import("../src/documents/orchestrator.js");
   const r = await runPipeline("Le budget est de 10 €.", { agents: ["synthese"] });
   assert.equal(r.runs.synthese.mode, "ia");
   assert.deepEqual(r.runs.synthese.served_by, ["terminator · gros-modele"]);
@@ -29,7 +29,7 @@ test("un serveur llama.cpp est appelé via /v1/chat/completions avec un schéma 
 });
 
 test("préchargement et liste des modèles passent par /health et /v1/models", async () => {
-  const { warmUp, installedModels } = await import("../src/llm.js");
+  const { warmUp, installedModels } = await import("../src/commun/llm.js");
   assert.match((await warmUp())[0], /prêt \(llama\.cpp\)/);
   assert.ok((await installedModels())[0].models.includes("gros-modele"));
 });

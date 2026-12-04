@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { api } from "@/lib/api/navigateur";
 import type { Fiabilite } from "@/lib/api/types";
 import { ErreurIa, lireErreur, useAttente } from "./ErreurIa";
-import seed from "../../../docagent/seed/exemples-fiabilite.json";
+import seed from "../../../api/seed/exemples-fiabilite.json";
 
 const MAX = 5000;
 type Exemple = { id: string; titre: string; texte: string };

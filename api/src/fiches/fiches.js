@@ -17,9 +17,9 @@
 import fs from "node:fs";
 import express from "express";
 import { z } from "zod";
-import { ACTIVITES, PRODUITS, toMin } from "./surf-heuristiques.js";
-import { toCSV } from "./db.js";
-import { guard, requireAdmin, jetonValide, isPublic, estTerminal } from "./guard.js";
+import { ACTIVITES, PRODUITS, toMin } from "../surf/surf-heuristiques.js";
+import { toCSV } from "../commun/db.js";
+import { guard, requireAdmin, jetonValide, isPublic, estTerminal } from "../commun/guard.js";
 
 // Messages d'erreur de zod en français, pour toutes les validations de DocAgent (API, curl, MCP).
 z.config(z.locales.fr());

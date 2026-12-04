@@ -22,8 +22,8 @@ before(async () => {
   });
   const mod = await import("../src/server.js");
   db = mod.db;
-  E = await import("../src/ecrans.js");
-  meteo = await import("../src/meteo.js");
+  E = await import("../src/terminal/ecrans.js");
+  meteo = await import("../src/surf/meteo.js");
   // Une fiche du web, avec appareil et client_uuid (qui ne doivent jamais s'afficher) et un pseudo piégé.
   db.createSession({
     spot_id: "anglet-les-cavaliers", date: "2026-11-28", heure_debut: "09:00", heure_fin: "10:30", duree_min: 90,

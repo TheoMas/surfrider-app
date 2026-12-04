@@ -9,7 +9,7 @@
 // le service continue toujours de répondre (exigence du défi « Copilote Responsable »).
 import crypto from "node:crypto";
 import { AGENTS, readability } from "./agents.js";
-import { aiStatus, withMetrics, privacySummary, Cancelled } from "./llm.js";
+import { aiStatus, withMetrics, privacySummary, Cancelled } from "../commun/llm.js";
 
 /** Agents qui n'utilisent pas ctx.analysis. */
 const SANS_ANALYSTE = new Set(["fiabilite"]);

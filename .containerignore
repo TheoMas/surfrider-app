@@ -4,7 +4,7 @@
 .git
 **/.env
 **/.env.*
-docagent/data
-docagent/bench/results
+api/data
+api/bench/results
 **/*.log
 **/.impeccable

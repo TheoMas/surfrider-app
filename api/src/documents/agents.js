@@ -3,7 +3,7 @@
 //  - fallback(ctx) : version heuristique sans IA (mode dégradé / hors ligne)
 // ctx = { text, analysis?, corrected?, knowledge? }
 import { z } from "zod";
-import { ask, askStructured, aiStatus } from "./llm.js";
+import { ask, askStructured, aiStatus } from "../commun/llm.js";
 import { sentences, paragraphs, readability, tokenize, DATE_RE } from "./text.js";
 import { runChecks, mergeFindings } from "./checks.js";
 

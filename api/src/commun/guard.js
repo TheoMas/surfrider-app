@@ -45,6 +45,30 @@ export function corsOrigin(origin) {
   return ok.includes(origin) ? origin : null;
 }
 
+/**
+ * En-têtes communs à toutes les réponses (montés en premier par server.js) : CORS de développement,
+ * Vary, nosniff, aucun cache ; réponse directe aux requêtes OPTIONS.
+ */
+export function entetesCommunes(req, res, next) {
+  // CORS : rien en production (même origine via NPM), localhost:3000 seulement en développement.
+  const origin = corsOrigin(req.get("origin"));
+  if (origin) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Appareil, X-DocAgent-Admin", "Access-Control-Expose-Headers": "X-Rapport-Id, Retry-After" });
+  // Sur toutes les réponses, web comme curl : la même adresse sert du texte ou du HTML selon le User-Agent,
+  // aucun cache (navigateur, NPM) ne doit servir l'un à la place de l'autre.
+  res.vary("User-Agent");
+  if (origin) res.vary("Origin");
+  res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+}
+
+/** Signal annulé si le client part avant la fin : les appels aux modèles s'arrêtent (GPU libéré). */
+export function annulable(res) {
+  const ctrl = new AbortController();
+  res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+  return ctrl.signal;
+}
+
 /** « 10/15m » → { max: 10, windowMs: 900000 }. Unités : s, m, h. */
 export function parseRate(spec, fallback) {
   const m = /^\s*(\d+)\s*\/\s*(\d+)?\s*(s|m|h)\s*$/.exec(spec ?? "");

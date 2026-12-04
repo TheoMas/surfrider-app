@@ -1,7 +1,7 @@
 // Vérifications déterministes (dates, montants, horaires).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runChecks, mergeFindings } from "../src/checks.js";
+import { runChecks, mergeFindings } from "../src/documents/checks.js";
 import { DOCUMENTS } from "../bench/cases.js";
 
 const explications = (t) => runChecks(t).map((f) => f.explication);

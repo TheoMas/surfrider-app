@@ -1,9 +1,9 @@
 // Tests du pipeline en mode dégradé (sans IA) : lancer avec `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runPipeline } from "../src/orchestrator.js";
-import { KnowledgeBase } from "../src/rag.js";
-import { toMarkdown } from "../src/export.js";
+import { runPipeline } from "../src/documents/orchestrator.js";
+import { KnowledgeBase } from "../src/documents/rag.js";
+import { toMarkdown } from "../src/documents/export.js";
 
 const CR = `# Compte rendu
 Date : 03/12/2026

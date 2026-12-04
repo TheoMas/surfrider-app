@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
-// Racine du monorepo : web/ importe docagent/src/surf-heuristiques.js (fiche hors ligne, sans modèle).
+// Racine du monorepo : web/ importe api/src/surf/surf-heuristiques.js (fiche hors ligne, sans modèle).
 const racine = path.join(__dirname, "..");
 
 const nextConfig: NextConfig = {

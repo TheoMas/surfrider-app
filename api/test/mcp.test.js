@@ -245,8 +245,8 @@ test("lister_sessions : une période ancienne est trouvée même derrière plus 
 });
 
 test("versSession coupe les descriptions de pollution à 200 caractères : la fiche reste valide", async () => {
-  const { versSession } = await import("../src/mcp-http.js");
-  const { SessionInput } = await import("../src/fiches.js");
+  const { versSession } = await import("../src/mcp/mcp-http.js");
+  const { SessionInput } = await import("../src/fiches/fiches.js");
   const long = "des bouteilles, des filets, des bidons ".repeat(10); // ~390 caractères
   const f = versSession({
     date: "2026-12-03", duree_minutes: 60, frequentation: {}, produits: [],
@@ -271,7 +271,7 @@ test("confirmer_session : un brouillon refusé à la revalidation n'est pas cons
 });
 
 test("trouverSpot : nom et ville cohérents → le spot ; contradictoires → on demande", async () => {
-  const { trouverSpot } = await import("../src/mcp-http.js");
+  const { trouverSpot } = await import("../src/mcp/mcp-http.js");
   const spots = db.listSpots();
   assert.deepEqual(trouverSpot(spots, { spot: "Les Cavaliers", ville: "Anglet" }), { id: "anglet-les-cavaliers" });
   assert.deepEqual(trouverSpot(spots, { spot: "Grande Plage", ville: "Biarritz" }), { id: "biarritz-grande-plage" });

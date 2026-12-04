@@ -1,5 +1,5 @@
 // Évalue UN modèle sur UN serveur Ollama. Lancé par bench/index.js dans un processus séparé
-// (la configuration des serveurs est lue au chargement de src/llm.js).
+// (la configuration des serveurs est lue au chargement de src/commun/llm.js).
 //   node bench/run-model.js <url> <modèle> <producteur,relecteur>
 // Affiche le résultat en JSON sur la dernière ligne de stdout.
 import { DOCUMENTS, FIABILITE, VERIFICATION, KNOWLEDGE } from "./cases.js";
@@ -10,9 +10,9 @@ process.env.OLLAMA_URL = `bench=${url}=${model}`;
 delete process.env.DOCAGENT_OFFLINE;
 process.env.DOCAGENT_TIMEOUT_MS ??= "240000";
 
-const { AGENTS, verifierAlertes } = await import("../src/agents.js");
-const { withMetrics, warmUp } = await import("../src/llm.js");
-const { KnowledgeBase } = await import("../src/rag.js");
+const { AGENTS, verifierAlertes } = await import("../src/documents/agents.js");
+const { withMetrics, warmUp } = await import("../src/commun/llm.js");
+const { KnowledgeBase } = await import("../src/documents/rag.js");
 
 // ── Correspondance tolérante ──
 const norm = (s) =>

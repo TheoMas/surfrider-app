@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 process.env.DOCAGENT_QUIET = "1";
-const llm = await import("../src/llm.js");
+const llm = await import("../src/commun/llm.js");
 const { ENDPOINTS, probe, ask, withMetrics, aiStatus, resetAI, warmUp } = llm;
 
 const ok = (b) => (b ? "✅" : "❌");

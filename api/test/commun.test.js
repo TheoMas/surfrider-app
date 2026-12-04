@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import * as C from "../src/surf-commun.js";
+import * as C from "../src/surf/surf-commun.js";
 
 process.env.DOCAGENT_QUIET = "1";
 const ici = path.dirname(new URL(import.meta.url).pathname);
@@ -16,12 +16,12 @@ const SPOTS = JSON.parse(fs.readFileSync(path.join(ici, "..", "seed", "spots.jso
 
 test("vocabulaire : clés finales des symptômes, disciplines et pollutions alignées sur le zod", async () => {
   assert.deepEqual(C.SYMPTOMES.map((s) => s.cle), ["gastro", "irritation", "conjonctivite", "orl", "autre"]);
-  const h = await import("../src/surf-heuristiques.js");
+  const h = await import("../src/surf/surf-heuristiques.js");
   assert.deepEqual(h.SYMPTOMES, C.SYMPTOMES.map((s) => s.cle));
   assert.deepEqual(h.ACTIVITES, C.DISCIPLINES.map((d) => d.cle));
   assert.deepEqual(C.POLLUTIONS.map((p) => p.cle), ["dechets", "eau_trouble", "odeur", "mousse_ou_irisation"]);
   for (const l of [...C.SYMPTOMES, ...C.DISCIPLINES, ...C.POLLUTIONS]) assert.ok(l.libelle && /^[A-ZÉ]/.test(l.libelle), l.cle);
-  const { SessionInput } = await import("../src/fiches.js");
+  const { SessionInput } = await import("../src/fiches/fiches.js");
   const base = { spot_id: "hendaye-plage", date: "2026-12-01" };
   for (const d of C.DISCIPLINES) assert.ok(SessionInput.safeParse({ ...base, discipline: d.cle }).success, d.cle);
   for (const p of C.POLLUTIONS) assert.ok(SessionInput.safeParse({ ...base, pollution: { [p.cle]: true } }).success, p.cle);
@@ -55,7 +55,7 @@ test("libelleStatut : démo, non vérifiée (envoyée depuis un terminal), ou ri
 });
 
 test("versSession : textes tronqués, entiers arrondis et bornés, durée 1..600, jamais de symptômes ; corps valide", async () => {
-  const { SessionInput } = await import("../src/fiches.js");
+  const { SessionInput } = await import("../src/fiches/fiches.js");
   const f = C.versSession({
     spot: "Cavaliers", date: "2026-12-01", heure_debut: "9h", heure_fin: "11:00", duree_minutes: 900.4, activite: "surf",
     frequentation: { baigneurs: 12.6, pratiquants: 99999, bateaux_peche: -3, bateaux_loisir: 800, bateaux_voile: null },
@@ -100,7 +100,7 @@ test("public : modèles sans chemin de fichier, sans URL ni nom de machine", asy
   const save = process.env.DOCAGENT_PUBLIC;
   process.env.DOCAGENT_PUBLIC = "1";
   try {
-    const g = await import("../src/guard.js");
+    const g = await import("../src/commun/guard.js");
     assert.equal(g.nomModele("/home/equipe/modeles/gpt-oss-20b-Q4_K_M.gguf"), "gpt-oss-20b-Q4_K_M");
     assert.equal(g.nomModele("C:\\modeles\\gemma.gguf"), "gemma");
     assert.equal(g.nomModele("qwen3:14b"), "qwen3:14b");
@@ -120,7 +120,7 @@ test("public : modèles sans chemin de fichier, sans URL ni nom de machine", asy
 
 test("aucune sortie publique de src/ ne cite un nom de machine", () => {
   const dir = path.join(ici, "..", "src");
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) {
+  for (const f of fs.readdirSync(dir, { recursive: true }).filter((x) => x.endsWith(".js"))) {
     const t = fs.readFileSync(path.join(dir, f), "utf8");
     assert.doesNotMatch(t, /terminator|macbook|\basus\b|\bgx10\b/i, f);
   }
@@ -143,7 +143,7 @@ test("migration : une base à l'ancien schéma accepte 'demo', garde ses lignes 
   assert.throws(() => ancien.exec("INSERT INTO sessions (id, spot_id, date, source, statut) VALUES ('x', 'hendaye-plage', '2026-11-03', 'demo', 'verifiee')"), /CHECK/);
   ancien.close();
 
-  const { openDb } = await import("../src/db.js");
+  const { openDb } = await import("../src/commun/db.js");
   for (let tour = 0; tour < 2; tour++) { // deux démarrages : la migration ne refait rien la seconde fois
     const db = openDb(fichier);
     assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 2 + tour);
@@ -167,8 +167,8 @@ test("migration : une base à l'ancien schéma accepte 'demo', garde ses lignes 
 });
 
 test("fiches de démo : chargées une seule fois, source demo, statut verifiee, cree_le du fichier, symptômes jamais", async () => {
-  const { openDb } = await import("../src/db.js");
-  const { chargerSessionsDemo } = await import("../src/fiches.js");
+  const { openDb } = await import("../src/commun/db.js");
+  const { chargerSessionsDemo } = await import("../src/fiches/fiches.js");
   const brut = JSON.parse(fs.readFileSync(FIXTURE_DEMO, "utf8")).sessions;
   const db = openDb(":memory:");
   const b1 = chargerSessionsDemo(db, FIXTURE_DEMO);

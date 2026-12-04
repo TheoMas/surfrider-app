@@ -25,8 +25,8 @@ before(async () => {
     DOCAGENT_QUIET: "1",
   });
   delete process.env.DOCAGENT_OFFLINE;
-  llm = await import("../src/llm.js");
-  orch = await import("../src/orchestrator.js");
+  llm = await import("../src/commun/llm.js");
+  orch = await import("../src/documents/orchestrator.js");
 });
 after(async () => { for (const f of [pc, terminator, mac]) await f.close(); });
 beforeEach(() => {

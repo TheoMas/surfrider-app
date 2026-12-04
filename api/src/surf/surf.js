@@ -6,7 +6,7 @@
 //   - signaler les données de santé (symptômes) : données sensibles au sens du RGPD (art. 9).
 // Extraction par le modèle local si disponible, sinon par heuristiques : la fiche se remplit toujours.
 import { z } from "zod";
-import { ask, withMetrics } from "./llm.js";
+import { ask, withMetrics } from "../commun/llm.js";
 import {
   ACTIVITES, PRODUITS, SYMPTOMES, JOURS, toMin, heuristicFiche, checkFiche, missingFields, mergeFiche, completerVides, DONNEES_SENSIBLES,
   dateValide, dateReference, detecterLangue, SPOT_A_VERIFIER,

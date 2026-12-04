@@ -1,5 +1,5 @@
 {
-  "_note": "Fiches de démonstration de Surfrider App, entièrement fictives (pseudos demo-*, aucune donnée de santé). Chargées au démarrage par DocAgent sans doublon (client_uuid), avec source = 'demo' et statut = 'verifiee', affichées avec le badge « démo » et exclues de l'export CSV et du rapport Surfrider. Hors client_uuid (identifiant lisible demo-01…demo-10) et cree_le, chaque objet respecte le SessionInput de src/fiches.js.",
+  "_note": "Fiches de démonstration de Surfrider App, entièrement fictives (pseudos demo-*, aucune donnée de santé). Chargées au démarrage par DocAgent sans doublon (client_uuid), avec source = 'demo' et statut = 'verifiee', affichées avec le badge « démo » et exclues de l'export CSV et du rapport Surfrider. Hors client_uuid (identifiant lisible demo-01…demo-10) et cree_le, chaque objet respecte le SessionInput de src/fiches/fiches.js.",
   "sessions": [
     {
       "client_uuid": "demo-01",

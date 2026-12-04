@@ -9,7 +9,7 @@ data/
 *.db-shm
 *.log
 .DS_Store
-docagent/bench/results/
-docagent/.impeccable/
+api/bench/results/
+api/.impeccable/
 
 .impeccable/

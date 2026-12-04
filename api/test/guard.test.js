@@ -20,7 +20,7 @@ before(async () => {
   });
   delete process.env.DOCAGENT_OFFLINE; // il faut de vrais appels (lents) au faux modèle
   const { app } = await import("../src/server.js");
-  guardMod = await import("../src/guard.js");
+  guardMod = await import("../src/commun/guard.js");
   await new Promise((ok) => (server = app.listen(0, "127.0.0.1", ok)));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -134,7 +134,7 @@ test("corps trop gros → 413 et JSON invalide → 400, en JSON propre", async (
 });
 
 test("reserver (outils MCP) : débit, puis places partagées entre guards ; liberer() rend la place", async () => {
-  const { guard } = await import("../src/guard.js");
+  const { guard } = await import("../src/commun/guard.js");
   const rate = { max: 3, windowMs: 60_000 };
   const a = guard({ name: "a", rate, perIp: 1, global: 2 });
   const b = guard({ name: "b", rate, perIp: 1, global: 2, slots: a.slots }); // mêmes GPU, autre compteur

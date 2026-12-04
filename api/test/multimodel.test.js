@@ -16,7 +16,7 @@ before(async () => {
 after(async () => { await pc.close(); await mac.close(); });
 
 test("chaque agent part sur la machine prévue", async () => {
-  const { runPipeline } = await import("../src/orchestrator.js");
+  const { runPipeline } = await import("../src/documents/orchestrator.js");
   const r = await runPipeline("Le budget est de 10 €.");
   assert.ok(Object.values(r.runs).every((x) => x.mode === "ia"));
   assert.deepEqual(r.runs.analyste.served_by, ["pc · modele-a"]);
@@ -31,7 +31,7 @@ test("chaque agent part sur la machine prévue", async () => {
 });
 
 test("la cohérence est relue par l'autre modèle, qui écarte l'alerte", async () => {
-  const { runPipeline } = await import("../src/orchestrator.js");
+  const { runPipeline } = await import("../src/documents/orchestrator.js");
   const c = (await runPipeline("Le budget est de 10 €.", { agents: ["coherence"] })).results.coherence;
   assert.equal(c.detecte_par, "pc · modele-a");
   assert.deepEqual(c.verification, { statut: "vérifié", par: "mac · modele-b" });
@@ -41,7 +41,7 @@ test("la cohérence est relue par l'autre modèle, qui écarte l'alerte", async 
 });
 
 test("la fiabilité combine deux avis et mesure leur désaccord", async () => {
-  const { runPipeline } = await import("../src/orchestrator.js");
+  const { runPipeline } = await import("../src/documents/orchestrator.js");
   const f = (await runPipeline("Le budget est de 10 €.", { agents: ["fiabilite"] })).results.fiabilite;
   assert.equal(f.avis_independants, 2);
   assert.deepEqual(f.modeles.sort(), ["mac · modele-b", "pc · modele-a"]);
@@ -55,8 +55,8 @@ test("la fiabilité combine deux avis et mesure leur désaccord", async () => {
 });
 
 test("si le PC tombe, tout bascule sur le Mac et il n'y a plus de second avis", async () => {
-  const { ENDPOINTS, resetAI } = await import("../src/llm.js");
-  const { runPipeline } = await import("../src/orchestrator.js");
+  const { ENDPOINTS, resetAI } = await import("../src/commun/llm.js");
+  const { runPipeline } = await import("../src/documents/orchestrator.js");
   const realUrl = ENDPOINTS[0].url;
   ENDPOINTS[0].url = "http://127.0.0.1:1"; // PC injoignable
   try {
@@ -72,7 +72,7 @@ test("si le PC tombe, tout bascule sur le Mac et il n'y a plus de second avis", 
 });
 
 test("classe un serveur Tailscale en réseau privé", async () => {
-  const { privacySummary, ENDPOINTS } = await import("../src/llm.js");
+  const { privacySummary, ENDPOINTS } = await import("../src/commun/llm.js");
   ENDPOINTS.push({ name: "pc-distant", url: "http://100.101.102.103:11434", host: "100.101.102.103", model: "m", zone: "réseau privé", downUntil: 0 });
   const p = privacySummary(["100.101.102.103", "127.0.0.1"]);
   assert.equal(p.niveau, "réseau privé");

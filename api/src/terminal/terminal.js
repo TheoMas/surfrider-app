@@ -8,11 +8,11 @@
 // Le rendu (texte, cadres, couleurs) est dans ecrans.js.
 import express from "express";
 import { z } from "zod";
-import { ACTIVITES } from "./surf-heuristiques.js";
-import { SessionInput, erreurs, PSEUDO } from "./fiches.js";
-import { isPublic, estTerminal } from "./guard.js";
+import { ACTIVITES } from "../surf/surf-heuristiques.js";
+import { SessionInput, erreurs, PSEUDO } from "../fiches/fiches.js";
+import { isPublic, estTerminal } from "../commun/guard.js";
 import * as E from "./ecrans.js";
-import { lireDocument, DocumentRefuse } from "./documents.js";
+import { lireDocument, DocumentRefuse } from "../documents/documents.js";
 
 export { LARGEUR, sansAnsi } from "./ecrans.js";
 

@@ -4,7 +4,7 @@
 // Une modification dont le texte « avant » n'existe pas tel quel dans le document est écartée :
 // on ne propose que ce que l'utilisateur peut retrouver et accepter.
 import { z } from "zod";
-import { ask, withMetrics } from "./llm.js";
+import { ask, withMetrics } from "../commun/llm.js";
 import { AGENTS } from "./agents.js";
 
 export const MAX_DOCUMENT = 60_000;

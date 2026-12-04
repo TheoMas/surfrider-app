@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA = fs.readFileSync(path.join(here, "schema.sql"), "utf8");
-const SEED = path.join(here, "..", "seed", "spots.json");
+const SEED = path.join(here, "..", "..", "seed", "spots.json");
 
 const json = (v) => (v === undefined || v === null ? null : JSON.stringify(v));
 const parse = (v, def = null) => { try { return v ? JSON.parse(v) : def; } catch { return def; } };
@@ -56,7 +56,7 @@ export function ficheItemPublic(row) {
 
 const SELECT_SESSION = `SELECT s.*, sp.nom AS spot_nom, sp.ville AS spot_ville FROM sessions s JOIN spots sp ON sp.id = s.spot_id`;
 
-export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "data", "fiches.db")) {
+export function openDb(file = process.env.DOCAGENT_DB || path.join(here, "..", "..", "data", "fiches.db")) {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);

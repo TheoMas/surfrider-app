@@ -5,7 +5,7 @@
 // Sans modèle disponible, le même rapport est rédigé par gabarit : le rapport se génère toujours.
 import crypto from "node:crypto";
 import { z } from "zod";
-import { ask, withMetrics } from "./llm.js";
+import { ask, withMetrics } from "../commun/llm.js";
 
 const RedactionSchema = z.object({
   titre: z.string(),
@@ -59,7 +59,7 @@ export function redactionGabarit(b) {
 }
 
 /**
- * @param {ReturnType<import("./db.js").openDb>} db
+ * @param {ReturnType<import("../commun/db.js").openDb>} db
  * @param {{ du?: string, au?: string, spots?: string[], signal?: AbortSignal }} opts
  */
 export async function genererRapport(db, { du, au, spots = [], signal } = {}) {

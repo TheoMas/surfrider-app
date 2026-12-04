@@ -2,9 +2,9 @@
 // Règles : 80 colonnes au plus une fois les codes ANSI retirés, cadres en caractères de boîte,
 // tout texte venu d'un utilisateur passe par nettoyer() (pas d'injection de séquences de terminal).
 // Seule exception aux 80 colonnes : une adresse web seule sur sa ligne, jamais coupée pour rester cliquable.
-import { ATTRIBUTION } from "./meteo.js";
-import { ACTIVITES } from "./surf-heuristiques.js";
-import { duree, nombre, houle, dateCourte, dateLongue, libelleStatut, POLLUTIONS } from "./surf-commun.js";
+import { ATTRIBUTION } from "../surf/meteo.js";
+import { ACTIVITES } from "../surf/surf-heuristiques.js";
+import { duree, nombre, houle, dateCourte, dateLongue, libelleStatut, POLLUTIONS } from "../surf/surf-commun.js";
 
 export { duree }; // formats communs (surf-commun.js) : « 1 h 30 », « 1,5 m », « — », dates fr-FR
 

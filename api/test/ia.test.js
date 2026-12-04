@@ -3,7 +3,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { modificationsApplicables } from "../src/assistant.js";
+import { modificationsApplicables } from "../src/documents/assistant.js";
 
 let server, base, db;
 

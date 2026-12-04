@@ -23,8 +23,8 @@ before(async () => {
   });
   const mod = await import("../src/server.js");
   dbMod = mod.db;
-  guardMod = await import("../src/guard.js");
-  termMod = await import("../src/terminal.js");
+  guardMod = await import("../src/commun/guard.js");
+  termMod = await import("../src/terminal/terminal.js");
   await new Promise((ok) => (server = mod.app.listen(0, "127.0.0.1", ok)));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -267,7 +267,7 @@ test("statut : « verifiee » seulement depuis le site (Sec-Fetch-Site same-orig
 });
 
 test("statutDeLaFiche hors production : localhost:3000 admis, same-site aussi", async () => {
-  const { statutDeLaFiche } = await import("../src/fiches.js");
+  const { statutDeLaFiche } = await import("../src/fiches/fiches.js");
   const faux = (h) => ({ get: (k) => h[k.toLowerCase()] });
   const save = process.env.DOCAGENT_PUBLIC;
   delete process.env.DOCAGENT_PUBLIC;
