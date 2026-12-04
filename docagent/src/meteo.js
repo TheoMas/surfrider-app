@@ -72,6 +72,9 @@ export function conditionsSpot(marine, meteo) {
 /**
  * Rafraîchit le cache de tous les spots. Si une API répond et pas l'autre, on garde l'ancienne part de
  * l'autre (houle d'il y a 30 min plutôt que rien). Si aucune ne répond, le cache n'est pas touché.
+ * Chaque part a son heure de réception : marine_recu_le (houle, eau, marée) et meteo_recu_le (vent, air),
+ * dans les données du cache. recu_le (colonne) = la plus ancienne des deux : une houle restée vieille
+ * pendant que le vent se rafraîchit ne paraît jamais fraîche.
  * Renvoie le nombre de spots mis à jour.
  */
 export async function rafraichirConditions(db, { fetchFn = globalThis.fetch, maintenant = new Date() } = {}) {
@@ -84,7 +87,7 @@ export async function rafraichirConditions(db, { fetchFn = globalThis.fetch, mai
   for (const r of [marine, meteo]) if (r.status === "rejected") console.error("[docagent] Open-Meteo :", r.reason?.message ?? r.reason);
   if (marine.status === "rejected" && meteo.status === "rejected") return 0;
 
-  const lire = db.db.prepare("SELECT donnees FROM conditions_cache WHERE spot_id = ?");
+  const lire = db.db.prepare("SELECT donnees, recu_le FROM conditions_cache WHERE spot_id = ?");
   const ecrire = db.db.prepare(`INSERT INTO conditions_cache (spot_id, donnees, recu_le) VALUES (?, ?, ?)
     ON CONFLICT(spot_id) DO UPDATE SET donnees = excluded.donnees, recu_le = excluded.recu_le`);
   const recu = maintenant.toISOString();
@@ -92,9 +95,17 @@ export async function rafraichirConditions(db, { fetchFn = globalThis.fetch, mai
   spots.forEach((s, i) => {
     const neuf = conditionsSpot(marine.value?.[i], meteo.value?.[i]);
     if (!Object.keys(neuf).length) return;
+    if (marine.value?.[i]?.current) neuf.marine_recu_le = recu;
+    if (meteo.value?.[i]?.current) neuf.meteo_recu_le = recu;
+    const ligne = lire.get(s.id);
     let ancien = {};
-    try { ancien = JSON.parse(lire.get(s.id)?.donnees ?? "{}"); } catch { /* cache illisible : on repart de zéro */ }
-    ecrire.run(s.id, JSON.stringify({ ...ancien, ...neuf }), recu);
+    try { ancien = JSON.parse(ligne?.donnees ?? "{}"); } catch { /* cache illisible : on repart de zéro */ }
+    // Cache écrit avant les heures par source : sa part non rafraîchie date de l'ancien recu_le.
+    if (ligne?.recu_le && !ancien.marine_recu_le && ancien.houle) ancien.marine_recu_le = ligne.recu_le;
+    if (ligne?.recu_le && !ancien.meteo_recu_le && ancien.vent) ancien.meteo_recu_le = ligne.recu_le;
+    const donnees = { ...ancien, ...neuf };
+    const heures = [donnees.marine_recu_le, donnees.meteo_recu_le].filter(Boolean).sort();
+    ecrire.run(s.id, JSON.stringify(donnees), heures[0] ?? recu);
     n++;
   });
   return n;
