@@ -12,6 +12,7 @@ import { identifiantAppareil } from "@/lib/appareil";
 import { envoyerOuMettreEnFile } from "@/lib/file-envoi";
 import { aujourdhui, dateLongue, duree, POLLUTIONS } from "@/lib/format";
 import { T } from "@/components/i18n/T";
+import { LireAVoixHaute } from "@/components/voix/LireAVoixHaute";
 import { dateLongueEn, libelleL, type Cle } from "@/lib/i18n";
 import { useLangue, useT } from "@/lib/i18n/client";
 
@@ -122,6 +123,7 @@ export default function PanneauAssistant({ ouvert, fermer }: { ouvert: boolean; 
         {tours.map((tour, i) => (
           <div key={i} className={tour.role === "utilisateur" ? "sf-msg sf-msg--moi" : "sf-msg"}>
             <p className="whitespace-pre-wrap">{tour.texte}</p>
+            {tour.role === "assistant" && <LireAVoixHaute textes={[tour.texte]} libelle="voix.ecouterMsg" compact />}
             {tour.cartes?.map((c, j) => <Carte key={j} carte={c} fermer={fermer} question={tours.slice(0, i).findLast((x) => x.role === "utilisateur")?.texte} />)}
           </div>
         ))}

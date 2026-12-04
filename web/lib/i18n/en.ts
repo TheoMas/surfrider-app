@@ -648,4 +648,7 @@ export const en = {
   "bulle.page.assistant_document": "Writing assistant",
   "bulle.page.analyse_document": "Check a document",
   "bulle.page.methode": "Method and measurements",
+  "voix.ecouter": "Listen to the questions",
+  "voix.ecouterMsg": "Listen to the answer",
+  "voix.arreter": "Stop reading",
 } as const satisfies Record<Cle, string>;

@@ -647,6 +647,9 @@ export const fr = {
   "bulle.page.assistant_document": "Assistant de rédaction",
   "bulle.page.analyse_document": "Vérifier un document",
   "bulle.page.methode": "Méthode et mesures",
+  "voix.ecouter": "Écouter les questions",
+  "voix.ecouterMsg": "Écouter la réponse",
+  "voix.arreter": "Arrêter la lecture",
 } as const;
 
 export type Cle = keyof typeof fr;
