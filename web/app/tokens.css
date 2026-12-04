@@ -1,0 +1,282 @@
+/*
+ * Surfrider App · tokens et coquille commune. SOURCE UNIQUE.
+ *
+ * Ce fichier est servi tel quel des deux côtés :
+ *   - web/app/tokens.css, importé par web/app/globals.css (Next + Tailwind) ;
+ *   - docagent/public/tokens.css, chargé par la page /docagent. COPIE IDENTIQUE : modifiez web/app/tokens.css
+ *     puis recopiez-le (cp web/app/tokens.css docagent/public/tokens.css).
+ * Pur CSS, sans Tailwind ni chemin relatif : il doit marcher dans les deux contextes.
+ *
+ * Design system « Surfrider Foundation Europe » (référence interne, non officielle : relevé sur surfrider.eu le
+ * 2026-12-03). Deux bleus de base, le corail seulement au survol ou en accent chaud ; formes douces inspirées de
+ * l'eau ; design à plat, une seule ombre (popups). Deux polices : Bebas Neue (H1, H2) et Montserrat 400/700.
+ * Thème sombre : absent de la charte, dérivé de sf-abyss et sf-navy, mêmes rôles, contrastes AA vérifiés.
+ *
+ * Ordre des couches : base < components (< utilities côté Tailwind). Le CSS propre à une page reste hors couche
+ * et gagne donc toujours sur la coquille.
+ */
+@layer base, components;
+
+:root {
+  /* ───────────── Palette (charte) ───────────── */
+  --sf-navy: #1a3047;
+  --sf-blue: #0273be;
+  --sf-coral: #f07143;   /* survol des boutons, accent chaud ; jamais en grande surface, jamais en focus */
+  --sf-sky: #9dceee;
+  --sf-mist: #eef8ff;
+  --sf-white: #ffffff;
+  --sf-abyss: #04162b;
+  --sf-foam: #f6fbff;
+  --sf-lime: #c9f60e;    /* accent de campagne ponctuel */
+  --sf-navy-20: rgb(26 48 71 / 0.2);
+  --sf-navy-77: rgb(26 48 71 / 0.77); /* voile sur photo, sous du texte blanc */
+  --sf-sky-deep: #1d4a6e; /* hors charte : pastille « sky » du thème sombre (texte brume 8,9:1) */
+
+  /* ───────────── Rôles, thème clair ───────────── */
+  --sf-bg: var(--sf-white);
+  --sf-bg-soft: var(--sf-mist);
+  --sf-surface: var(--sf-white);
+  --sf-text: var(--sf-navy);            /* 12,6:1 sur blanc */
+  --sf-text-muted: #3f5267;             /* 7,9:1 sur blanc, 7,3:1 sur brume */
+  --sf-link: var(--sf-navy);
+  --sf-accent-text: var(--sf-blue);     /* surtitres, mots en relief : 5,0:1 sur blanc */
+  --sf-action: var(--sf-blue);          /* texte blanc : 5,0:1 */
+  --sf-action-text: var(--sf-white);
+  --sf-action-hover: var(--sf-coral);
+  --sf-action-hover-text: var(--sf-navy); /* variante a11y : 4,59:1 (le blanc sur corail échoue : 2,94:1) */
+  --sf-border: var(--sf-navy-20);
+  --sf-border-strong: var(--sf-navy);   /* contour des boutons secondaires */
+  --sf-focus: var(--sf-navy);           /* 3 px ; jamais corail */
+  --sf-ok: #1b6e3c;
+  --sf-warn: #8a4b00;
+  --sf-bad: #b3261e;                    /* 6,5:1 sur blanc */
+  --sf-badge-bg: var(--sf-sky);
+  --sf-badge-text: var(--sf-navy);
+  --sf-band: var(--sf-navy);            /* bandeaux sombres : pied de page, alertes réseau */
+  --sf-band-text: var(--sf-white);
+  --sf-band-focus: var(--sf-sky);
+
+  /* ───────────── Formes ───────────── */
+  --sf-radius-btn: 4px;
+  --sf-radius-pill: 100px;
+  --sf-radius-arch: 500px 500px 0 0;
+  --sf-radius-wave: 1000px 0 0 1000px;
+  --sf-shadow-pop: 2px 8px 23px 3px rgb(0 0 0 / 0.2);
+
+  /* ───────────── Polices ─────────────
+     Web : next/font définit --font-bebas et --font-montserrat. /docagent : @font-face auto-hébergées
+     (docagent/public/fonts) sous les noms « Bebas Neue » et « Montserrat ». Graisses : 400 et 700. */
+  --sf-font-display: var(--font-bebas, "Bebas Neue"), "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+  --sf-font-body: var(--font-montserrat, "Montserrat"), "Montserrat", system-ui, Arial, sans-serif;
+  --sf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* ───────────── Espacements (kit) ───────────── */
+  --sf-s1: 5px;
+  --sf-s2: 10px;
+  --sf-s3: 20px;
+  --sf-s4: 30px;
+  --sf-s5: 40px;
+  --sf-s6: 60px;
+  --sf-s7: 80px;
+  --sf-s8: 120px;
+  --sf-s9: 140px;
+
+  /* ───────────── Mise en page ───────────── */
+  --sf-tap: 44px;                 /* cible tactile minimale */
+  --sf-container-width: 90%;
+  --sf-container-max: 1400px;
+  --sf-text-max: 650px;
+
+  /* ───────────── Échelle typographique (responsive, voir les media queries) ───────────── */
+  --sf-fs-body: 15px;
+  --sf-fs-h1: 60px;
+  --sf-fs-h2: 40px;
+  --sf-fs-h3: 18px;
+
+  color-scheme: light;
+}
+@media (min-width: 768px)  { :root { --sf-fs-body: 16px; --sf-fs-h1: 65px; --sf-fs-h2: 45px; --sf-fs-h3: 20px; } }
+@media (min-width: 1025px) { :root { --sf-fs-h1: 85px; --sf-fs-h2: 50px; } }
+@media (min-width: 1301px) { :root { --sf-fs-body: 18px; --sf-fs-h1: 100px; --sf-fs-h2: 55px; } }
+@media (min-width: 1601px) { :root { --sf-fs-h1: 130px; --sf-fs-h2: 60px; } }
+
+/* ───────────── Thème sombre : data-theme="dark" sur <html> (clé localStorage sf-theme) ───────────── */
+:root[data-theme="dark"] {
+  --sf-bg: var(--sf-abyss);
+  --sf-bg-soft: #0a2139;
+  --sf-surface: #0d2741;
+  --sf-text: var(--sf-mist);            /* 16:1 sur abyss */
+  --sf-text-muted: var(--sf-sky);       /* 10:1 sur abyss, 8,6:1 sur surface */
+  --sf-link: var(--sf-sky);
+  --sf-accent-text: var(--sf-sky);
+  --sf-border: rgb(157 206 238 / 0.25);
+  --sf-border-strong: var(--sf-mist);
+  --sf-focus: var(--sf-sky);
+  --sf-ok: #7fd6a0;
+  --sf-warn: #f3b86b;
+  --sf-bad: #ff9b8f;
+  --sf-badge-bg: var(--sf-sky-deep);
+  --sf-badge-text: var(--sf-mist);
+  --sf-band: #0a2139;
+  --sf-band-text: var(--sf-white);
+  --sf-band-focus: var(--sf-sky);
+  color-scheme: dark;
+}
+
+/* ═════════════ Base commune ═════════════ */
+@layer base {
+  body {
+    margin: 0;
+    background: var(--sf-bg);
+    color: var(--sf-text);
+    font-family: var(--sf-font-body);
+    font-size: var(--sf-fs-body);
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+  }
+  a { color: var(--sf-link); font-weight: 700; }
+  :focus-visible { outline: 3px solid var(--sf-focus); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  }
+}
+
+/* ═════════════ Composants communs (coquille) ═════════════ */
+@layer components {
+  /* ── Conteneurs ── */
+  .sf-container { width: var(--sf-container-width); max-width: var(--sf-container-max); margin-inline: auto; }
+  .sf-texte { max-width: var(--sf-text-max); }
+
+  /* ── Typographie : Bebas seulement pour H1/H2, jamais en texte courant ── */
+  .sf-h1, .sf-h2 {
+    font-family: var(--sf-font-display);
+    font-weight: 400;
+    text-transform: uppercase;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+  .sf-h1 { font-size: var(--sf-fs-h1); }
+  .sf-h2 { font-size: var(--sf-fs-h2); }
+  .sf-h3 { font-weight: 700; text-transform: uppercase; font-size: var(--sf-fs-h3); line-height: 1.3; }
+  .sf-h4 { font-weight: 700; font-size: var(--sf-fs-h3); line-height: 1.2; }
+  .sf-small { font-size: 15px; line-height: 1.5; }
+  .sf-caption { font-size: 14px; line-height: 1.4; font-weight: 700; }
+  .sf-micro { font-size: 13px; line-height: 1.5; }
+
+  /* ── Boutons : 44 px mini, Montserrat 700, rayon 4 px ; survol corail + texte marine ── */
+  .sf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--sf-tap);
+    padding: 14px 20px;
+    border: 0;
+    border-radius: var(--sf-radius-btn);
+    background: var(--sf-action);
+    color: var(--sf-action-text);
+    font-family: var(--sf-font-body);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  @media (min-width: 768px) { .sf-btn { padding: 16px 24px; font-size: 16px; } }
+  .sf-btn:hover, .sf-btn:focus-visible { background: var(--sf-action-hover); color: var(--sf-action-hover-text); }
+  .sf-btn:active { transform: translateY(1px); }
+  .sf-btn:disabled, .sf-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+  .sf-btn:disabled:hover { background: var(--sf-action); color: var(--sf-action-text); }
+  /* Compatibilité : .sf-btn--a11y était la variante « texte marine au survol », devenue la règle. */
+  .sf-btn--a11y:hover, .sf-btn--a11y:focus-visible { color: var(--sf-action-hover-text); }
+  /* Inversé, sur fond bleu ou marine. */
+  .sf-btn--white { background: var(--sf-white); color: var(--sf-blue); }
+  .sf-btn--white:hover, .sf-btn--white:focus-visible { background: var(--sf-coral); color: var(--sf-navy); }
+  /* Secondaire : contour 2 px, jamais un second « bouton bleu fort » dans le même bloc. */
+  .sf-btn--ghost { background: transparent; color: var(--sf-text); box-shadow: inset 0 0 0 2px var(--sf-border-strong); }
+  .sf-btn--ghost:hover, .sf-btn--ghost:focus-visible { background: var(--sf-coral); color: var(--sf-navy); box-shadow: none; }
+  .sf-btn--icone { padding: 0; width: var(--sf-tap); }
+
+  /* ── Formes ── */
+  .sf-arch { border-radius: var(--sf-radius-arch); }
+  .sf-wave-panel { background: var(--sf-blue); color: var(--sf-white); border-radius: var(--sf-radius-wave); margin-right: calc(50% - 50vw); }
+  .sf-pill { border-radius: var(--sf-radius-pill); }
+  .sf-popup { background: var(--sf-bg-soft); box-shadow: var(--sf-shadow-pop); border-radius: var(--sf-radius-btn); }
+  .sf-vague { display: block; width: 100%; height: 24px; color: var(--sf-bg-soft); }
+  .sf-badge { display: inline-block; padding: 2px var(--sf-s2); border-radius: var(--sf-radius-pill); background: var(--sf-badge-bg); color: var(--sf-badge-text); font-size: 13px; font-weight: 700; line-height: 1.5; }
+
+  /* ── Lien d'évitement ── */
+  .sf-evitement {
+    position: absolute; left: var(--sf-s2); top: -200px; z-index: 50;
+    padding: var(--sf-s2) var(--sf-s3); border-radius: var(--sf-radius-btn);
+    background: var(--sf-surface); color: var(--sf-text); box-shadow: var(--sf-shadow-pop);
+  }
+  .sf-evitement:focus { top: var(--sf-s2); }
+
+  /* ── En-tête commun : marque · navigation · bascule de thème ──
+     Mobile : marque + bascule sur une ligne, navigation en bandeau défilant dessous.
+     ≥ 1100 px : tout sur une ligne. */
+  .sf-entete { background: var(--sf-surface); border-bottom: 1px solid var(--sf-border); }
+  .sf-entete__barre {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "marque bascule" "nav nav";
+    align-items: center;
+    column-gap: var(--sf-s3);
+    padding-block: var(--sf-s2);
+  }
+  .sf-marque {
+    grid-area: marque;
+    display: inline-flex; align-items: center; gap: 0.25em; min-height: var(--sf-tap); justify-self: start;
+    font: 400 30px/1 var(--sf-font-display); text-transform: uppercase; letter-spacing: 0.02em;
+    color: var(--sf-text); text-decoration: none;
+  }
+  .sf-marque span { color: var(--sf-accent-text); }
+  .sf-nav { grid-area: nav; min-width: 0; }
+  .sf-nav ul {
+    display: flex; gap: var(--sf-s1); margin: 0 calc(-1 * var(--sf-s2)); padding: 0; list-style: none;
+    overflow-x: auto; scrollbar-width: thin; scroll-snap-type: x proximity;
+  }
+  .sf-nav li { flex: none; scroll-snap-align: start; }
+  .sf-nav a {
+    display: inline-flex; align-items: center; min-height: var(--sf-tap); padding: 0 var(--sf-s2);
+    border-radius: var(--sf-radius-btn);
+    font-size: 15px; font-weight: 700; color: var(--sf-text); text-decoration: none; white-space: nowrap;
+    box-shadow: inset 0 -3px 0 transparent;
+    transition: background-color 0.15s, box-shadow 0.15s;
+  }
+  .sf-nav a:hover { background: var(--sf-bg-soft); text-decoration: underline; text-underline-offset: 4px; }
+  .sf-nav a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--sf-action); }
+  :root[data-theme="dark"] .sf-nav a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--sf-sky); }
+  .sf-bascule {
+    grid-area: bascule;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: var(--sf-tap); height: var(--sf-tap); padding: 0;
+    border: 1px solid var(--sf-border); border-radius: var(--sf-radius-btn);
+    background: transparent; color: var(--sf-text); cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .sf-bascule:hover { background: var(--sf-bg-soft); border-color: var(--sf-text-muted); }
+  .sf-bascule svg { display: block; }
+  .sf-bascule .sf-soleil, :root[data-theme="dark"] .sf-bascule .sf-lune { display: none; }
+  :root[data-theme="dark"] .sf-bascule .sf-soleil { display: block; }
+  @media (min-width: 1100px) {
+    .sf-entete__barre { grid-template-columns: auto 1fr auto; grid-template-areas: "marque nav bascule"; min-height: 72px; padding-block: 0; }
+    .sf-nav ul { justify-content: flex-end; margin: 0; overflow: visible; }
+  }
+
+  /* ── Pied de page commun ── */
+  .sf-pied { background: var(--sf-band); color: var(--sf-band-text); --sf-focus: var(--sf-band-focus); border-top: 1px solid var(--sf-border); }
+  .sf-pied__grille { display: grid; gap: var(--sf-s3); padding-block: var(--sf-s5); font-size: 14px; line-height: 1.5; }
+  @media (min-width: 768px) { .sf-pied__grille { grid-template-columns: 1fr auto; align-items: start; } }
+  .sf-pied p { margin: 0; }
+  .sf-pied__devise { font: 400 28px/1 var(--sf-font-display); text-transform: uppercase; letter-spacing: 0.02em; }
+  .sf-pied__mentions { display: grid; gap: var(--sf-s1); margin-top: var(--sf-s2); }
+  .sf-pied ul { display: flex; flex-wrap: wrap; gap: 0 var(--sf-s3); margin: 0; padding: 0; list-style: none; }
+  .sf-pied a {
+    display: inline-flex; align-items: center; min-height: var(--sf-tap);
+    color: var(--sf-band-text); text-decoration: underline; text-underline-offset: 3px;
+  }
+  .sf-pied a:hover { text-decoration-thickness: 2px; }
+}

@@ -34,17 +34,25 @@ export function mesures(r, { avecModele = true } = {}) {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const CSS = `
-:host { --da-bg:#fff; --da-fg:#1a3047; --da-muted:#3f5267; --da-line:#1a304733; --da-accent:#0273be; --da-accent-text:#fff;
-  --da-accent-hover:#f07143; --da-accent-hover-text:#1a3047; --da-ok:#1b6e3c; --da-warn:#8a4b00; --da-bad:#b3261e; --da-soft:#eef8ff;
-  --da-focus:#1a3047; --da-radius:4px;
+:host {
+  /* Valeurs par défaut = tokens de la Surfrider App (tokens.css), repli codé seulement hors de l'appli. */
+  --da-bg: var(--sf-surface, #fff); --da-fg: var(--sf-text, #1a3047); --da-muted: var(--sf-text-muted, #3f5267);
+  --da-line: var(--sf-border, rgb(26 48 71 / .2)); --da-strong: var(--sf-border-strong, #1a3047);
+  --da-accent: var(--sf-action, #0273be); --da-accent-text: var(--sf-action-text, #fff);
+  --da-accent-hover: var(--sf-action-hover, #f07143); --da-accent-hover-text: var(--sf-action-hover-text, #1a3047);
+  --da-ok: var(--sf-ok, #1b6e3c); --da-warn: var(--sf-warn, #8a4b00); --da-bad: var(--sf-bad, #b3261e);
+  --da-soft: var(--sf-bg-soft, #eef8ff); --da-focus: var(--sf-focus, #1a3047); --da-radius: var(--sf-radius-btn, 4px);
+  --da-tap: var(--sf-tap, 44px);
   font: inherit; color: var(--da-fg); display:block; }
-button { font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; border-radius: var(--da-radius); border: 1px solid var(--da-line);
-  background: transparent; color: var(--da-fg); min-height: 44px; padding: 0 18px; }
-button:hover { background: var(--da-soft); }
-button:focus-visible, [role=tab]:focus-visible, .body:focus-visible { outline: 3px solid var(--da-focus); outline-offset: 3px; }
-.launch { background: var(--da-accent); color: var(--da-accent-text); border: 0; padding: 0 32px; min-height: 52px; font-size: 17px; transition: background-color .2s ease, color .2s ease; }
+/* Boutons alignés sur .sf-btn--ghost (secondaire, contour 2 px) et .sf-btn (principal) de l'appli. */
+button { font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; cursor: pointer; border-radius: var(--da-radius); border: 0;
+  box-shadow: inset 0 0 0 2px var(--da-strong); background: transparent; color: var(--da-fg); min-height: var(--da-tap); padding: 0 20px;
+  transition: background-color .15s, color .15s, box-shadow .15s; }
+button:hover { background: var(--da-accent-hover); color: var(--da-accent-hover-text); box-shadow: none; }
+button:focus-visible, [role=tab]:focus-visible, .body:focus-visible { outline: 3px solid var(--da-focus); outline-offset: 2px; }
+.launch { background: var(--da-accent); color: var(--da-accent-text); box-shadow: none; padding: 14px 24px; font-size: 16px; }
 .launch:hover, .launch:focus-visible { background: var(--da-accent-hover); color: var(--da-accent-hover-text); }
-.launch:active { transform: translateY(1px); }
+.launch:active, button:active { transform: translateY(1px); }
 .launch[disabled] { opacity: .6; cursor: progress; }
 .panel { margin-top: 20px; border: 1px solid var(--da-line); border-radius: var(--da-radius); background: var(--da-bg); overflow: hidden; }
 .agents { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; border-bottom: 1px solid var(--da-line); }
@@ -56,8 +64,9 @@ button:focus-visible, [role=tab]:focus-visible, .body:focus-visible { outline: 3
 .squelette { height: 12px; border-radius: 4px; background: var(--da-soft); margin: 14px; }
 .squelette:nth-child(2) { width: 70%; } .squelette:nth-child(3) { width: 45%; }
 [role=tablist] { display: flex; overflow-x: auto; border-bottom: 1px solid var(--da-line); }
-[role=tab] { border: none; border-radius: 0; border-bottom: 3px solid transparent; padding: 0 16px; color: var(--da-muted); white-space: nowrap; }
+[role=tab] { box-shadow: none; border-radius: 0; border-bottom: 3px solid transparent; padding: 0 16px; color: var(--da-muted); white-space: nowrap; }
 [role=tab][aria-selected=true] { color: var(--da-fg); border-bottom-color: var(--da-accent); }
+[role=tab]:hover { background: var(--da-soft); color: var(--da-fg); }
 .body { padding: 18px; max-height: 520px; overflow: auto; line-height: 1.6; }
 .body h4 { margin: 16px 0 6px; font-size: 15px; text-transform: uppercase; } .body ul { padding-left: 20px; margin: 6px 0; }
 .score { font-size: 30px; font-weight: 700; } .muted { color: var(--da-muted); font-size: 14px; }
