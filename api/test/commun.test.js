@@ -166,6 +166,27 @@ test("migration : une base à l'ancien schéma accepte 'demo', garde ses lignes 
   }
 });
 
+test("migration : sessions.compte_id ajoutée (NULL) et indexée sur une base au schéma actuel, lignes gardées ; idempotente", async () => {
+  const fichier = tmp();
+  const sansCompte = fs.readFileSync(new URL("../src/commun/schema.sql", import.meta.url), "utf8").replace(/^\s*compte_id\s.*\n/m, "");
+  assert.doesNotMatch(sansCompte, /^\s*compte_id\s/m);
+  const ancien = new DatabaseSync(fichier);
+  ancien.exec(sansCompte);
+  ancien.exec("INSERT INTO spots (id, nom, ville, lat, lon) VALUES ('hendaye-plage', 'Hendaye Plage', 'Hendaye', 43.37, -1.77)");
+  ancien.exec(`INSERT INTO sessions (id, spot_id, date, source, statut) VALUES ('d1', 'hendaye-plage', '2026-11-01', 'demo', 'verifiee')`);
+  ancien.close();
+  const { openDb } = await import("../src/commun/db.js");
+  for (let tour = 0; tour < 2; tour++) {
+    const db = openDb(fichier);
+    const s = db.db.prepare("SELECT * FROM sessions WHERE id = 'd1'").get();
+    assert.ok("compte_id" in s);
+    assert.equal(s.compte_id, null);
+    assert.ok(db.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'sessions_compte'").get());
+    assert.ok(!("compte_id" in db.getSession("d1")), "jamais exposée par le sérialiseur public");
+    db.close();
+  }
+});
+
 test("fiches de démo : chargées une seule fois, source demo, statut verifiee, cree_le du fichier, symptômes jamais", async () => {
   const { openDb } = await import("../src/commun/db.js");
   const { chargerSessionsDemo } = await import("../src/fiches/fiches.js");

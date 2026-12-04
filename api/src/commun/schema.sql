@@ -1,6 +1,7 @@
 -- Base des fiches de session Surfrider : une seule source pour le web, curl, le MCP et le rapport.
 -- Appliqué à chaque démarrage (CREATE … IF NOT EXISTS). Les changements d'une base existante (CHECK de
--- sessions.source, colonne conjonctivite) sont faits par migrer() dans db.js, de façon idempotente.
+-- sessions.source, colonnes conjonctivite et compte_id) sont faits par migrer() dans db.js, de façon
+-- idempotente. Un index sur une colonne ajoutée par migration se crée dans migrer(), pas ici.
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   id              TEXT PRIMARY KEY,      -- uuid généré par le serveur
   client_uuid     TEXT UNIQUE,           -- généré par la PWA : rejouer l'envoi ne crée pas de doublon
   appareil_id     TEXT,                  -- identifiant anonyme de l'appareil (« mes sessions ») — jamais exposé
+  compte_id       TEXT,                  -- compte du créateur (api/src/comptes) ; NULL : fiche anonyme, curl, MCP ou démo — jamais exposé
   pseudo          TEXT,
   spot_id         TEXT NOT NULL REFERENCES spots(id),
   date            TEXT NOT NULL,         -- 'YYYY-MM-DD'

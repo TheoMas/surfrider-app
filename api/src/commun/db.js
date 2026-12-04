@@ -339,6 +339,10 @@ export function migrer(db) {
       db.exec("PRAGMA foreign_keys = ON");
     }
   }
+  // Comptes : la fiche garde le compte de son créateur (NULL pour toutes les fiches d'avant les comptes).
+  const colsSessions = db.prepare("PRAGMA table_info(sessions)").all().map((c) => c.name);
+  if (!colsSessions.includes("compte_id")) db.exec("ALTER TABLE sessions ADD COLUMN compte_id TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS sessions_compte ON sessions (compte_id)");
   const colsSymptomes = db.prepare("PRAGMA table_info(symptomes)").all().map((c) => c.name);
   if (colsSymptomes.length && !colsSymptomes.includes("conjonctivite"))
     db.exec("ALTER TABLE symptomes ADD COLUMN conjonctivite INTEGER NOT NULL DEFAULT 0");
