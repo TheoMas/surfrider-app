@@ -2,12 +2,19 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FormSymptomes } from "@/components/sessions/FormSymptomes";
+import { SectionSymptomes } from "@/components/sessions/FormSymptomes";
+import { BadgeStatut } from "@/components/sessions/CarteSession";
 import { ConditionsSpot } from "@/components/ConditionsSpot";
 import * as serveur from "@/lib/api/serveur";
-import { dateLongue, DISCIPLINES, duree, POLLUTIONS, PRODUITS } from "@/lib/format";
+import { dateCourte, dateLongue, DISCIPLINES, duree, heureParis, libelle, POLLUTIONS, PRODUITS } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Fiche de session" };
+export async function generateMetadata({ params }: PageProps<"/sessions/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const s = await serveur.enteteSession(id).catch(() => null);
+  return s
+    ? { title: `Fiche du ${dateCourte(s.date)}`, description: `Session à ${s.spot} le ${dateLongue(s.date)} : durée, fréquentation, pollution observée.` }
+    : { title: "Fiche de session" };
+}
 
 export default function PageSession({ params }: PageProps<"/sessions/[id]">) {
   return (
@@ -22,42 +29,46 @@ export default function PageSession({ params }: PageProps<"/sessions/[id]">) {
 async function Fiche({ params }: { params: PageProps<"/sessions/[id]">["params"] }) {
   const { id } = await params;
   const s = await serveur.session(id).catch(() => undefined);
-  if (s === undefined) return <p role="alert" className="sf-small font-bold">Fiche momentanément indisponible.</p>;
+  if (s === undefined) return <p role="alert" className="sf-small font-bold">Fiche momentanément indisponible. Réessayez dans quelques instants.</p>;
   if (!s) notFound();
-  const pollution = Object.entries(POLLUTIONS).filter(([k]) => s.pollution?.[k as keyof typeof s.pollution] === true).map(([, l]) => l);
+  const pollution = POLLUTIONS.filter((p) => s.pollution?.[p.cle as keyof typeof s.pollution] === true).map((p) => p.libelle);
   const f = s.frequentation ?? {};
+  const maree = s.conditions?.maree;
   const lignes: Array<[string, string]> = [
     ["Date", dateLongue(s.date)],
-    ["Horaires", [s.heure_debut, s.heure_fin].filter(Boolean).join(" – ") || "—"],
+    ["Horaires", [s.heure_debut, s.heure_fin].filter(Boolean).join(" à ") || "—"],
     ["Durée", duree(s.duree_min)],
-    ["Discipline", s.discipline ? DISCIPLINES[s.discipline] ?? s.discipline : "—"],
+    ["Discipline", libelle(DISCIPLINES, s.discipline)],
     ["Pratiquants", f.pratiquants != null ? String(f.pratiquants) : "—"],
     ["Baigneurs", f.baigneurs != null ? String(f.baigneurs) : "—"],
     ["Bateaux", [f.bateaux_peche && `${f.bateaux_peche} de pêche`, f.bateaux_loisir && `${f.bateaux_loisir} de loisir`, f.bateaux_voile && `${f.bateaux_voile} à voile`].filter(Boolean).join(", ") || "—"],
     ["Produits", s.produits?.map((p) => PRODUITS[p] ?? p).join(", ") || "—"],
   ];
+  if (maree && (maree.pleine_mer || maree.basse_mer))
+    lignes.push(["Marée (indicative)", `pleine mer ${maree.pleine_mer ? heureMaree(maree.pleine_mer) : "—"}, basse mer ${maree.basse_mer ? heureMaree(maree.basse_mer) : "—"}`]);
   return (
     <article className="space-y-s5">
       <header className="space-y-s2">
-        <p className="sf-caption uppercase text-blue">Fiche de session</p>
+        <p className="sf-caption uppercase text-accent">Fiche de session</p>
         <h1 className="sf-h1">{s.spot_nom ?? s.spot_id}</h1>
-        <p className="sf-small text-navy/70">
-          <Link href={`/spots/${s.spot_id}`}>{s.ville}</Link>
+        <p className="sf-small text-texte-doux">
+          <Link href={`/spots/${s.spot_id}`}>{s.ville ?? "Voir le spot"}</Link>
           {s.pseudo && ` · par ${s.pseudo}`}
-          {s.statut === "non_verifiee" && " · non vérifiée (envoyée depuis un terminal)"}
         </p>
+        <BadgeStatut s={s} />
       </header>
 
-      <section aria-labelledby="pollution" className={`rounded-btn p-s3 ${pollution.length ? "bg-navy text-white" : "bg-mist"}`}>
+      <section aria-labelledby="pollution" className={`rounded-btn p-s3 ${pollution.length || s.pollution?.autre ? "bg-navy text-white" : "bg-mist"}`}>
         <h2 id="pollution" className="sf-h3 mb-s2">Pollution observée</h2>
-        <p>{pollution.length ? pollution.join(" · ") : "Rien de signalé."}</p>
+        <p>{pollution.length ? pollution.join(" · ") : s.pollution?.autre ? "" : "Rien de signalé."}</p>
         {s.pollution?.dechets_description && <p className="sf-small mt-1">Déchets : {s.pollution.dechets_description}</p>}
+        {s.pollution?.autre && <p className="sf-small mt-1">Autre : {s.pollution.autre}</p>}
       </section>
 
       <dl className="grid gap-s3 sm:grid-cols-2">
         {lignes.map(([nom, valeur]) => (
           <div key={nom} className="border-b border-bordure pb-s2">
-            <dt className="sf-caption uppercase text-navy/70">{nom}</dt>
+            <dt className="sf-caption uppercase text-texte-doux">{nom}</dt>
             <dd>{valeur}</dd>
           </div>
         ))}
@@ -68,18 +79,14 @@ async function Fiche({ params }: { params: PageProps<"/sessions/[id]">["params"]
       {s.conditions && (
         <section aria-labelledby="conditions" className="space-y-s2">
           <h2 id="conditions" className="sf-h3">Conditions à l&apos;enregistrement</h2>
-          <ConditionsSpot conditions={s.conditions} />
+          <ConditionsSpot conditions={s.conditions} detail />
         </section>
       )}
 
-      <section aria-labelledby="symptomes" className="space-y-s3 border-t border-bordure pt-s5">
-        <h2 id="symptomes" className="sf-h3">Un souci de santé après la session ?</h2>
-        <p className="sf-small text-navy/70">
-          Otites, gastro-entérites et irritations de la peau sont les trois maladies les plus déclarées par les surfeurs.
-          Les signaler aide Surfrider à relier qualité de l&apos;eau et santé.
-        </p>
-        <FormSymptomes sessionId={s.id} />
-      </section>
+      {s.source !== "demo" && <SectionSymptomes sessionId={s.id} />}
     </article>
   );
 }
+
+/** Marée : « 14:32 » (heure seule) ou horodatage ISO → heure de Paris. */
+const heureMaree = (v: string) => (/^\d{1,2}:\d{2}$/.test(v) ? v : heureParis(v));

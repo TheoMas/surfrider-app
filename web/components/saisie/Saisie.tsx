@@ -7,7 +7,7 @@
 //   4. aperçu et confirmation, puis envoi (ou mise en file si le réseau manque).
 // Les symptômes ne partent JAMAIS avec la fiche : ce sont des données de santé, déclarées à part,
 // avec un consentement explicite, sur la page de la fiche.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { api, ErreurApi } from "@/lib/api/navigateur";
 import type { Brouillon, NouvelleSession, Spot } from "@/lib/api/types";
@@ -15,7 +15,8 @@ import { identifiantAppareil } from "@/lib/appareil";
 import { envoyerOuMettreEnFile } from "@/lib/file-envoi";
 import { ficheHorsLigne } from "@/lib/hors-ligne";
 import { chargerSpots, trouverSpot } from "@/lib/spots-locaux";
-import { aujourdhui, dateLongue, DISCIPLINES, duree, POLLUTIONS, PRODUITS } from "@/lib/format";
+import { aujourdhui, dateLongue, DISCIPLINES, duree, libelle, POLLUTIONS, PRODUITS } from "@/lib/format";
+import { versSession } from "@/lib/commun";
 
 type Etape = "recit" | "fiche" | "apercu" | "envoyee";
 type Formulaire = Required<Pick<NouvelleSession, "spot_id" | "date">> & Omit<NouvelleSession, "spot_id" | "date" | "source" | "client_uuid" | "appareil_id">;
@@ -27,23 +28,31 @@ const VIDE: Formulaire = {
 
 const EXEMPLE = "Session de 2 h ce matin aux Cavaliers à Anglet, eau trouble et pas mal de sacs plastique. Crème solaire. Une vingtaine de surfeurs, 2 bateaux de pêche.";
 
-/** Brouillon (récit) → champs du formulaire, avec le spot connu le plus probable. */
+/** Garde les valeurs renseignées (ni null, ni undefined) d'un objet. */
+const renseigne = <T extends object>(o: T | undefined): Partial<T> =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== null && v !== undefined)) as Partial<T>;
+
+/**
+ * Brouillon (récit) → champs du formulaire, avec le spot connu le plus probable. versSession (module partagé
+ * avec DocAgent) borne tout comme le schéma de l'API : textes tronqués, entiers arrondis, durée 1..600.
+ * Sans ces bornes, un brouillon hors limites partait en 400, et restait « Refusée » dans la file hors ligne.
+ */
 function versFormulaire(b: Brouillon, spots: Spot[], actuel: Formulaire): Formulaire {
   const f = b.fiche;
+  const corps = versSession(f); // spot retrouvé à part (liste gardée dans le téléphone)
   const spot = trouverSpot(spots, f.spot, f.ville);
-  const pollution = Object.fromEntries(Object.entries(f.pollution ?? {}).filter(([, v]) => v !== null && v !== undefined));
   return {
     ...actuel,
     spot_id: spot?.id ?? actuel.spot_id,
-    date: f.date ?? actuel.date,
-    heure_debut: f.heure_debut ?? actuel.heure_debut,
-    heure_fin: f.heure_fin ?? actuel.heure_fin,
-    duree_min: f.duree_minutes ?? actuel.duree_min,
-    discipline: f.activite ?? actuel.discipline,
-    frequentation: { ...actuel.frequentation, ...Object.fromEntries(Object.entries(f.frequentation ?? {}).filter(([, v]) => v != null)) },
-    produits: f.produits?.length ? f.produits : actuel.produits,
-    pollution: { ...actuel.pollution, ...pollution },
-    commentaire: actuel.commentaire ?? f.remarques ?? null,
+    date: corps.date ?? actuel.date,
+    heure_debut: corps.heure_debut ?? actuel.heure_debut,
+    heure_fin: corps.heure_fin ?? actuel.heure_fin,
+    duree_min: corps.duree_min ?? actuel.duree_min,
+    discipline: corps.discipline ?? actuel.discipline,
+    frequentation: { ...actuel.frequentation, ...renseigne(corps.frequentation) },
+    produits: corps.produits?.length ? corps.produits : actuel.produits,
+    pollution: { ...actuel.pollution, ...renseigne(corps.pollution) },
+    commentaire: actuel.commentaire ?? corps.commentaire ?? null,
   };
 }
 
@@ -57,6 +66,9 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [resultat, setResultat] = useState<{ id?: string; enFile: boolean } | null>(null);
+  // Un identifiant par fiche, pas par clic : un double envoi (clic répété, réseau qui revient) ne crée
+  // jamais de doublon côté DocAgent. Il n'est renouvelé qu'après un envoi réussi ou une mise en file.
+  const clientUuid = useRef<string | null>(null);
 
   // Spots du serveur, ou ceux gardés dans le téléphone si le réseau manque.
   useEffect(() => {
@@ -74,7 +86,8 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
     } catch (e) {
       b = ficheHorsLigne(texte, precedente);
       // Limite atteinte (429) : on le dit. Panne du serveur ou du réseau : la ligne d'état suffit.
-      if (e instanceof ErreurApi && e.status === 429) setMessage(`${e.message} Fiche préparée dans le téléphone, sans IA.`);
+      if (e instanceof ErreurApi && (e.status === 429 || e.status === 503)) setMessage(`${e.message} Fiche préparée dans le téléphone, sans IA.`);
+      else if (e instanceof ErreurApi && e.status === 0 && navigator.onLine) setMessage("Le serveur met trop de temps à répondre : fiche préparée dans le téléphone, sans IA.");
     }
     setBrouillon(b);
     setForm((f) => versFormulaire(b, spots, f));
@@ -101,13 +114,14 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
       ...form,
       pseudo: form.pseudo?.trim() || null,
       commentaire: form.commentaire?.trim() || null,
-      client_uuid: crypto.randomUUID(),
+      client_uuid: (clientUuid.current ??= crypto.randomUUID()),
       appareil_id: identifiantAppareil(),
       source: window.matchMedia("(display-mode: standalone)").matches ? "pwa" : "web",
     };
     try {
       const r = await envoyerOuMettreEnFile(fiche);
       setResultat({ id: r.session?.id, enFile: r.enFile });
+      clientUuid.current = null; // fiche partie (ou en file) : la prochaine aura son propre identifiant
       setEtape("envoyee");
     } catch (e) {
       const err = e as ErreurApi;
@@ -125,12 +139,12 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
     return (
       <form className="space-y-s3" onSubmit={(e) => { e.preventDefault(); if (recit.trim()) preparer(recit); }}>
         <label htmlFor="recit" className="sf-h3 block">Racontez votre session</label>
-        <p className="sf-small text-navy/70" id="aide-recit">
+        <p className="sf-small text-texte-doux" id="aide-recit">
           Où, quand, combien de temps, l&apos;eau, les déchets, le monde à l&apos;eau, les produits utilisés… En une ou deux phrases.
         </p>
         <textarea
           id="recit" aria-describedby="aide-recit" rows={5} maxLength={5000} value={recit} onChange={(e) => setRecit(e.target.value)}
-          placeholder={EXEMPLE} className="w-full rounded-btn border-2 border-bordure bg-white p-s3 focus:border-blue"
+          placeholder={EXEMPLE} className="w-full rounded-btn border-2 border-bordure bg-surface p-s3 focus:border-blue"
         />
         <div className="flex flex-wrap items-center gap-s3">
           <button type="submit" disabled={occupe || !recit.trim()} className="sf-btn sf-btn--a11y">
@@ -173,14 +187,14 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
         <dl className="grid gap-s2 rounded-btn bg-mist p-s3 sm:grid-cols-2">
           <Ligne nom="Spot" valeur={spot ? `${spot.nom} · ${spot.ville}` : "—"} />
           <Ligne nom="Date" valeur={dateLongue(form.date)} />
-          <Ligne nom="Horaires" valeur={[form.heure_debut, form.heure_fin].filter(Boolean).join(" – ") || "—"} />
+          <Ligne nom="Horaires" valeur={[form.heure_debut, form.heure_fin].filter(Boolean).join(" à ") || "—"} />
           <Ligne nom="Durée" valeur={duree(form.duree_min)} />
-          <Ligne nom="Discipline" valeur={form.discipline ? DISCIPLINES[form.discipline] : "—"} />
+          <Ligne nom="Discipline" valeur={libelle(DISCIPLINES, form.discipline)} />
           <Ligne nom="À l'eau" valeur={[form.frequentation?.pratiquants != null && `${form.frequentation.pratiquants} pratiquants`, form.frequentation?.baigneurs != null && `${form.frequentation.baigneurs} baigneurs`].filter(Boolean).join(", ") || "—"} />
-          <Ligne nom="Pollution" valeur={Object.entries(POLLUTIONS).filter(([k]) => form.pollution?.[k as keyof typeof form.pollution] === true).map(([, l]) => l).join(", ") || "rien signalé"} />
+          <Ligne nom="Pollution" valeur={POLLUTIONS.filter((p) => form.pollution?.[p.cle as keyof typeof form.pollution] === true).map((p) => p.libelle).concat(form.pollution?.autre ? [form.pollution.autre] : []).join(", ") || "rien signalé"} />
           <Ligne nom="Produits" valeur={form.produits?.map((p) => PRODUITS[p]).join(", ") || "—"} />
         </dl>
-        <p className="sf-small text-navy/70">
+        <p className="sf-small text-texte-doux">
           La fiche sera visible publiquement, sans identifiant ni donnée de santé. Le pseudo est facultatif.
         </p>
         {message && <p role="alert" className="sf-small font-bold text-erreur">{message}</p>}
@@ -197,7 +211,7 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
   return (
     <form className="space-y-s5" noValidate onSubmit={(e) => { e.preventDefault(); if (!Object.keys(erreurs).length) setEtape("apercu"); }}>
       {brouillon && (
-        <p className="sf-micro text-navy/70">
+        <p className="sf-micro text-texte-doux">
           {brouillon.run?.mode === "ia"
             ? "Fiche préparée par l'IA de l'équipe."
             : brouillon.run?.reason?.startsWith("hors ligne")
@@ -241,7 +255,7 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
         <Champ id="discipline" label="Discipline">
           <select id="discipline" value={form.discipline ?? ""} onChange={(e) => maj("discipline", e.target.value || null)} className={CHAMP}>
             <option value="">—</option>
-            {Object.entries(DISCIPLINES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {DISCIPLINES.map((d) => <option key={d.cle} value={d.cle}>{d.libelle}</option>)}
           </select>
         </Champ>
         <Champ id="debut" label="Entrée dans l'eau">
@@ -261,13 +275,16 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
       <fieldset className="space-y-s2">
         <legend className="sf-h3 mb-s2">L&apos;eau</legend>
         <Puces
-          options={POLLUTIONS}
-          actives={Object.keys(POLLUTIONS).filter((k) => form.pollution?.[k as keyof typeof form.pollution] === true)}
+          options={Object.fromEntries(POLLUTIONS.map((p) => [p.cle, p.libelle]))}
+          actives={POLLUTIONS.map((p) => p.cle).filter((k) => form.pollution?.[k as keyof typeof form.pollution] === true)}
           onBasculer={(k, on) => maj("pollution", { ...form.pollution, [k]: on })}
         />
         <label htmlFor="dechets-desc" className="sf-small block">Déchets vus (facultatif)</label>
         <input id="dechets-desc" maxLength={200} value={form.pollution?.dechets_description ?? ""} placeholder="sacs plastique, bouteilles, filets…"
           onChange={(e) => maj("pollution", { ...form.pollution, dechets_description: e.target.value || null })} className={CHAMP} />
+        <label htmlFor="pollution-autre" className="sf-small block">Autre pollution observée (facultatif)</label>
+        <input id="pollution-autre" maxLength={200} value={form.pollution?.autre ?? ""} placeholder="algues en masse, nappe irisée…"
+          onChange={(e) => maj("pollution", { ...form.pollution, autre: e.target.value || null })} className={CHAMP} />
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-s3 sm:grid-cols-5">
@@ -299,12 +316,12 @@ export function Saisie({ spotInitial }: { spotInitial?: string }) {
         <button type="submit" className="sf-btn sf-btn--a11y">Voir l&apos;aperçu</button>
         <button type="button" onClick={() => setEtape("recit")} className="sf-btn sf-btn--ghost">Revenir au récit</button>
       </div>
-      {Object.keys(erreurs).length > 0 && <p className="sf-small text-navy/70">Champs obligatoires : spot et date.</p>}
+      {Object.keys(erreurs).length > 0 && <p className="sf-small text-texte-doux">Champs obligatoires : spot et date.</p>}
     </form>
   );
 }
 
-const CHAMP = "min-h-11 w-full rounded-btn border-2 border-bordure bg-white px-s2 py-1 focus:border-blue aria-[invalid=true]:border-erreur";
+const CHAMP = "min-h-11 w-full rounded-btn border-2 border-bordure bg-surface px-s2 py-1 focus:border-blue aria-[invalid=true]:border-erreur";
 
 function Champ({ id, label, erreur, className = "", children }: { id: string; label: string; erreur?: string; className?: string; children: React.ReactNode }) {
   return (
@@ -323,7 +340,7 @@ function Puces({ options, actives, onBasculer }: { options: Record<string, strin
         const on = actives.includes(k);
         return (
           <button key={k} type="button" aria-pressed={on} onClick={() => onBasculer(k, !on)}
-            className={`sf-pill min-h-11 border-2 px-s3 sf-small font-bold transition-colors ${on ? "border-blue bg-blue text-white" : "border-bordure bg-white text-navy hover:border-blue"}`}>
+            className={`sf-pill min-h-11 border-2 px-s3 sf-small font-bold transition-colors ${on ? "border-blue bg-blue text-white" : "border-bordure bg-surface text-texte hover:border-blue"}`}>
             {l}
           </button>
         );
@@ -335,7 +352,7 @@ function Puces({ options, actives, onBasculer }: { options: Record<string, strin
 function Ligne({ nom, valeur }: { nom: string; valeur: string }) {
   return (
     <div>
-      <dt className="sf-caption uppercase text-navy/70">{nom}</dt>
+      <dt className="sf-caption uppercase text-texte-doux">{nom}</dt>
       <dd>{valeur}</dd>
     </div>
   );

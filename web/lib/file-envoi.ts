@@ -50,7 +50,8 @@ export function envoyerTout(): Promise<number> {
           await db.envois.delete(e.client_uuid);
           envoyees++;
         } catch (err) {
-          const definitif = err instanceof ErreurApi && err.status === 400;
+          // 400 (fiche invalide) et 413 (fiche trop volumineuse) : la renvoyer telle quelle échouerait toujours.
+          const definitif = err instanceof ErreurApi && (err.status === 400 || err.status === 413);
           await db.envois.update(e.client_uuid, {
             tentatives: e.tentatives + 1,
             erreur: definitif ? [err.message, ...(err as ErreurApi).details].join(" · ") : null,

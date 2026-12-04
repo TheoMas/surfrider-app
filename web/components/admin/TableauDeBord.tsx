@@ -2,8 +2,10 @@
 // Tableau de bord Surfrider, derrière le jeton admin de DocAgent (gardé dans l'onglet seulement,
 // sessionStorage). Les agrégats sont publics, mais l'export (symptômes inclus) exige le jeton.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, ErreurApi } from "@/lib/api/navigateur";
-import type { Stats } from "@/lib/api/types";
+import Link from "next/link";
+import { api, ErreurApi, genererRapport as demanderRapport, urlExportRapport } from "@/lib/api/navigateur";
+import type { Session, Stats } from "@/lib/api/types";
+import { dateCourte, duree, nombre } from "@/lib/format";
 import { BarresVerticales, PollutionParSpot } from "./Graphiques";
 
 const CLE = "surf.jeton-admin";
@@ -21,23 +23,30 @@ export function TableauDeBord() {
   const [depuis, setDepuis] = useState("");
   const [inclureNonVerifiees, setInclureNonVerifiees] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [rapport, setRapport] = useState<string | null>(null);
+  const [rapport, setRapport] = useState<{ texte: string; id: string | null } | null>(null);
+  const [aVerifier, setAVerifier] = useState<Session[] | null>(null);
+  const [verification, setVerification] = useState<Record<string, "envoi" | "ok" | string>>({});
   const [occupe, setOccupe] = useState(false);
 
   useEffect(() => {
-    if (jeton) api.stats().then(setStats).catch((e) => setMessage((e as Error).message));
+    if (!jeton) return;
+    api.stats().then(setStats).catch((e) => setMessage((e as Error).message));
+    api
+      .sessions({ limit: 100 })
+      .then((r) => setAVerifier(r.filter((x) => x.statut === "non_verifiee" && x.source !== "demo")))
+      .catch(() => setAVerifier([]));
   }, [jeton]);
 
-  /** Vérifie le jeton en demandant l'export (seule route admin en lecture). */
+  /** Vérifie le jeton par une route légère (204 si valide), sans télécharger l'export. */
   async function connexion(e: React.FormEvent) {
     e.preventDefault();
     setErreurJeton(null);
     try {
-      await api.exportCsv(saisie.trim());
+      await api.pingAdmin(saisie.trim());
       sessionStorage.setItem(CLE, saisie.trim());
       setJeton(saisie.trim());
     } catch (err) {
-      setErreurJeton(err instanceof ErreurApi ? err.message : "Vérification impossible.");
+      setErreurJeton(err instanceof ErreurApi && (err.status === 401 || err.status === 403) ? "Jeton refusé. Vérifiez-le et réessayez." : err instanceof ErreurApi ? err.message : "Vérification impossible.");
     }
   }
 
@@ -60,21 +69,27 @@ export function TableauDeBord() {
 
   /** Rapport Surfrider rédigé par DocAgent à partir des fiches (piste IA : /api/ia/rapport). */
   async function genererRapport() {
+    if (!jeton) return;
     setOccupe(true);
     setMessage(null);
     try {
-      const r = await fetch(`${process.env.NEXT_PUBLIC_API_BASE ?? ""}/api/ia/rapport`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-DocAgent-Admin": jeton ?? "" },
-        body: JSON.stringify({ depuis: depuis || undefined, spots: spot ? [spot] : undefined, format: "md" }),
-      });
-      if (r.status === 404) throw new Error("Le rapport n'est pas encore disponible sur le serveur (piste IA en cours).");
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `Erreur ${r.status}`);
-      setRapport(await r.text());
+      setRapport(await demanderRapport(jeton, { depuis: depuis || undefined, spots: spot ? [spot] : undefined }));
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
       setOccupe(false);
+    }
+  }
+
+  /** Fiche non vérifiée (curl, MCP) relue par l'équipe : elle rejoint l'export et le rapport. */
+  async function marquerVerifiee(id: string) {
+    if (!jeton) return;
+    setVerification((v) => ({ ...v, [id]: "envoi" }));
+    try {
+      await api.verifierFiche(id, jeton);
+      setVerification((v) => ({ ...v, [id]: "ok" }));
+    } catch (e) {
+      setVerification((v) => ({ ...v, [id]: (e as Error).message }));
     }
   }
 
@@ -86,7 +101,7 @@ export function TableauDeBord() {
           className="min-h-11 w-full rounded-btn border-2 border-bordure px-s2" aria-invalid={!!erreurJeton} />
         {erreurJeton && <p role="alert" className="sf-small font-bold text-erreur">{erreurJeton}</p>}
         <button type="submit" disabled={!saisie.trim()} className="sf-btn sf-btn--a11y">Ouvrir le tableau de bord</button>
-        <p className="sf-micro text-navy/70">Réservé à l&apos;équipe et à Surfrider. Le jeton reste dans cet onglet.</p>
+        <p className="sf-micro text-texte-doux">Réservé à l&apos;équipe et à Surfrider. Le jeton reste dans cet onglet.</p>
       </form>
     );
 
@@ -111,19 +126,53 @@ export function TableauDeBord() {
       </form>
 
       <dl className="grid grid-cols-2 gap-s3 sm:grid-cols-3">
-        {[["Sessions", String(sessions)], ["Heures dans l'eau", String(heures)], ["Non vérifiées", String(stats.non_verifiees)]].map(([n, v]) => (
+        {[["Sessions", String(sessions)], ["Heures dans l'eau", nombre(heures)], ["Non vérifiées", String(stats.non_verifiees)]].map(([n, v]) => (
           <div key={n} className="rounded-btn bg-mist p-s3">
             <dt className="sf-caption uppercase">{n}</dt>
-            <dd className="sf-h2">{v}</dd>
+            <dd className="sf-h2 tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
+      <p className="sf-micro -mt-s4 text-texte-doux">
+        Ces chiffres incluent les fiches non vérifiées (envoyées depuis un terminal) et excluent les fiches de démo
+        {stats.demo != null ? ` (${stats.demo} fiche${stats.demo > 1 ? "s" : ""} de démo)` : ""}.
+      </p>
+
+      <section aria-labelledby="a-verifier" className="space-y-s3">
+        <h2 id="a-verifier" className="sf-h3">Fiches à vérifier</h2>
+        {aVerifier === null && <p className="sf-small">Chargement…</p>}
+        {aVerifier?.length === 0 && <p className="sf-small">Aucune fiche non vérifiée parmi les 100 dernières.</p>}
+        {aVerifier && aVerifier.length > 0 && (
+          <ul className="divide-y divide-bordure rounded-btn border-2 border-bordure">
+            {aVerifier.map((f) => {
+              const v = verification[f.id];
+              return (
+                <li key={f.id} className="flex flex-wrap items-center justify-between gap-s2 p-s2">
+                  <span className="sf-small">
+                    <Link href={`/sessions/${f.id}`}>{f.spot_nom ?? f.spot_id}</Link> · {dateCourte(f.date)} · {duree(f.duree_min)} · envoyée par {f.source}
+                  </span>
+                  {v === "ok" ? (
+                    <span role="status" className="sf-small font-bold">Vérifiée</span>
+                  ) : (
+                    <span className="flex flex-col items-end gap-1">
+                      <button type="button" onClick={() => marquerVerifiee(f.id)} disabled={v === "envoi"} className="sf-btn sf-btn--ghost">
+                        {v === "envoi" ? "Envoi…" : "Marquer vérifiée"}
+                      </button>
+                      {v && v !== "envoi" && <span role="alert" className="sf-micro font-bold text-erreur">{v}</span>}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <section aria-labelledby="g-mois" className="space-y-s2">
         <h2 id="g-mois" className="sf-h3">Heures dans l&apos;eau par mois</h2>
         {mois.length ? <BarresVerticales titre="Heures dans l'eau par mois" unite="heures" donnees={mois.map((m) => ({ etiquette: moisCourt(m.mois), valeur: m.heures }))} />
           : <p className="sf-small">Pas de session sur la période.</p>}
-        {spot && <p className="sf-micro text-navy/70">Le détail par mois couvre tous les spots.</p>}
+        {spot && <p className="sf-micro text-texte-doux">Le détail par mois couvre tous les spots.</p>}
       </section>
 
       <section aria-labelledby="g-pollution" className="space-y-s2">
@@ -150,7 +199,15 @@ export function TableauDeBord() {
       {rapport && (
         <section aria-labelledby="rapport" className="space-y-s2">
           <h2 id="rapport" className="sf-h3">Rapport</h2>
-          <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap rounded-btn bg-mist p-s3 sf-small">{rapport}</pre>
+          {rapport.id ? (
+            <p className="flex flex-wrap gap-s3">
+              <a href={urlExportRapport(rapport.id, "md")} download className="sf-btn sf-btn--ghost">Télécharger .md</a>
+              <a href={urlExportRapport(rapport.id, "json")} download className="sf-btn sf-btn--ghost">Télécharger .json</a>
+            </p>
+          ) : (
+            <p className="sf-micro text-texte-doux">Export indisponible : le serveur n&apos;a pas renvoyé l&apos;identifiant du rapport.</p>
+          )}
+          <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap rounded-btn bg-mist p-s3 sf-small">{rapport.texte}</pre>
         </section>
       )}
       <button type="button" className="sf-small underline" onClick={() => { sessionStorage.removeItem(CLE); setJeton(null); }}>Fermer la session admin</button>

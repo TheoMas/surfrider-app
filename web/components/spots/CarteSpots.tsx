@@ -56,5 +56,5 @@ export function CarteSpots({ spots }: { spots: Spot[] }) {
   }, [spots]);
 
   if (erreur) return <p className="sf-small">Carte indisponible (hors ligne ?) : la liste des spots est juste en dessous.</p>;
-  return <div ref={conteneur} className="sf-arch h-[420px] w-full overflow-hidden bg-sky sm:h-[520px]" role="region" aria-label="Carte des spots" />;
+  return <div ref={conteneur} className="sf-arch h-[420px] w-full overflow-hidden bg-badge sm:h-[520px]" role="region" aria-label="Carte des spots" />;
 }

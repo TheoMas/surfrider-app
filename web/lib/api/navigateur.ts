@@ -2,7 +2,7 @@
 // vers DocAgent). En développement, NEXT_PUBLIC_API_BASE=http://localhost:3001 (DocAgent autorise
 // alors le CORS depuis localhost:3000 seulement). Les écritures partent d'ici, avec l'IP réelle du
 // visiteur : Next n'écrit jamais de fiche côté serveur.
-import type { Brouillon, NouvelleSession, Session, Spot, SpotDetail, Stats } from "./types";
+import type { Brouillon, Fiabilite, NouvelleSession, ReponseChat, Session, Spot, SpotDetail, Stats } from "./types";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
@@ -13,18 +13,35 @@ export class ErreurApi extends Error {
   }
 }
 
+/** « dans 2 min », « dans 40 s » : délai du Retry-After, lisible. */
+export function delaiLisible(s: number) {
+  if (s < 60) return `${s} s`;
+  const m = Math.ceil(s / 60);
+  return m < 60 ? `${m} min` : `${Math.ceil(m / 60)} h`;
+}
+
+/** Message d'erreur au vouvoiement : limites (429) et serveur occupé (503) reformulés ici, avec le délai. */
+function messageErreur(status: number, message: string | undefined, apres?: number) {
+  const attente = apres ? ` Réessayez dans ${delaiLisible(apres)}.` : " Réessayez dans quelques instants.";
+  if (status === 429) return `Trop de demandes depuis votre connexion.${attente}`;
+  if (status === 503) return `Les modèles sont occupés.${attente}`;
+  if (status === 413) return message || "Texte trop long.";
+  return message || `Erreur ${status}`;
+}
+
 async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`${BASE}${chemin}`, { ...init, headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers } });
-  } catch {
-    throw new ErreurApi("Pas de connexion au serveur.", 0);
+  } catch (e) {
+    const delai = e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw new ErreurApi(delai ? "Le serveur met trop de temps à répondre." : "Pas de connexion au serveur.", 0);
   }
   if (r.status === 204) return undefined as T;
   const corps = await r.json().catch(() => ({}));
   if (!r.ok) {
     const apres = Number(r.headers.get("retry-after")) || undefined;
-    throw new ErreurApi(corps.error || `Erreur ${r.status}`, r.status, corps.details ?? [], apres);
+    throw new ErreurApi(messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
   }
   return corps as T;
 }
@@ -35,6 +52,30 @@ const q = (params: Record<string, string | number | undefined>) => {
   const s = u.toString();
   return s ? `?${s}` : "";
 };
+
+/** Adresse d'export d'un rapport gardé par DocAgent (.md ou .json). */
+export const urlExportRapport = (id: string, format: "md" | "json") =>
+  `${BASE}/api/ia/reports/${encodeURIComponent(id)}/export?format=${format}`;
+
+/** Rapport Surfrider (Markdown) et son identifiant (en-tête X-Rapport-Id) pour l'export. */
+export async function genererRapport(jetonAdmin: string, filtres: { depuis?: string; spots?: string[] }) {
+  let r: Response;
+  try {
+    r = await fetch(`${BASE}/api/ia/rapport`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-DocAgent-Admin": jetonAdmin },
+      body: JSON.stringify({ ...filtres, format: "md" }),
+    });
+  } catch {
+    throw new ErreurApi("Pas de connexion au serveur.", 0);
+  }
+  if (!r.ok) {
+    const corps = await r.json().catch(() => ({}));
+    const apres = Number(r.headers.get("retry-after")) || undefined;
+    throw new ErreurApi(r.status === 403 ? "Jeton admin refusé." : messageErreur(r.status, corps.error, apres), r.status, corps.details ?? [], apres);
+  }
+  return { texte: await r.text(), id: r.headers.get("x-rapport-id") };
+}
 
 export const api = {
   spots: (pos?: { lat: number; lon: number }) => appel<Spot[]>(`/api/fiches/spots${q({ lat: pos?.lat, lon: pos?.lon })}`),
@@ -50,15 +91,32 @@ export const api = {
   /** Enregistre une fiche. Idempotente par client_uuid : la file hors ligne peut la renvoyer sans doublon. */
   creerSession: (fiche: NouvelleSession) => appel<Session>("/api/fiches/sessions", { method: "POST", body: JSON.stringify(fiche) }),
 
-  /** Symptômes (données de santé) : seulement par l'appareil créateur, avec consentement explicite. */
-  declarerSymptomes: (id: string, appareil: string, s: { otite?: boolean; gastro?: boolean; irritation?: boolean; autre?: string | null }) =>
+  /** Symptômes (données de santé) : seulement par l'appareil créateur, avec consentement explicite.
+   *  Clés = SYMPTOMES du module partagé (booléens), plus « autre » en texte libre. */
+  declarerSymptomes: (id: string, appareil: string, s: Record<string, boolean | string | null>) =>
     appel<void>(`/api/fiches/sessions/${encodeURIComponent(id)}/symptomes`, {
       method: "POST", headers: { "X-Appareil": appareil }, body: JSON.stringify({ consentement: true, ...s }),
     }),
 
   /** Récit libre → brouillon de fiche + questions de relance. N'enregistre rien. */
+  /** 20 s au plus : au-delà, la saisie se rabat sur la fiche préparée dans le téléphone. */
   remplirFiche: (text: string, opts: { aujourdhui?: string; fichePrecedente?: Brouillon["fiche"] } = {}) =>
-    appel<Brouillon>("/api/ia/surf/session", { method: "POST", body: JSON.stringify({ text, ...opts }) }),
+    appel<Brouillon>("/api/ia/surf/session", { method: "POST", body: JSON.stringify({ text, ...opts }), signal: AbortSignal.timeout(20_000) }),
+
+  /** Info ou intox : score, critères, incertitude. N'enregistre rien. */
+  fiabilite: (text: string, signal?: AbortSignal) =>
+    appel<Fiabilite>("/api/ia/fiabilite", { method: "POST", body: JSON.stringify({ text }), signal }),
+
+  /** Assistant : réponse + modifications proposées (avant/après), jamais appliquées par le serveur. */
+  chat: (corps: { document: string; demande: string; historique?: Array<{ role: "utilisateur" | "assistant"; texte: string }> }, signal?: AbortSignal) =>
+    appel<ReponseChat>("/api/ia/chat", { method: "POST", body: JSON.stringify(corps), signal }),
+
+  /** Jeton admin valide ? 204 si oui, 403 sinon (route légère, sans export). */
+  pingAdmin: (jetonAdmin: string) => appel<void>("/api/fiches/admin/ping", { headers: { "X-DocAgent-Admin": jetonAdmin } }),
+
+  /** Passe une fiche non vérifiée (curl, MCP) en vérifiée. */
+  verifierFiche: (id: string, jetonAdmin: string) =>
+    appel<Session | void>(`/api/fiches/sessions/${encodeURIComponent(id)}/verifier`, { method: "POST", headers: { "X-DocAgent-Admin": jetonAdmin } }),
 
   /** Export CSV (jeton admin, saisi dans /admin) : renvoie le texte du fichier. */
   exportCsv: async (jetonAdmin: string, inclureNonVerifiees = false) => {
